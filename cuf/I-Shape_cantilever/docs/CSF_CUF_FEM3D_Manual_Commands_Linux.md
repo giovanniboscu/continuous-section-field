@@ -196,30 +196,29 @@ python ./tools/converge_opensees_csf.py \
 With the sequential execution above, the newest numbered directory is the run just printed. The following read-only Python command (using the standard library, no extra dependency) prints its selection and checks the recorded mesh. Confirm that its path agrees with the console output. If validation fails, only the Python process terminates with an error; the Bash session remains open.
 
 ```bash
-python - <<'PYTHON'
-import json
-from pathlib import Path
-
-root = Path("fem3d/convergence_gci")
-runs = sorted(
-    (p for p in root.glob("run_*")
-     if p.is_dir() and p.name[4:].isdigit()),
-    key=lambda p: int(p.name[4:]),
-)
-if not runs:
-    raise SystemExit("No GCI run directory found.")
-run = runs[-1]
-print(run.resolve())
-gci = json.loads((run / "convergence_result.json").read_text(encoding="utf-8-sig"))
-for key in ("status", "selected_mesh", "selected_step", "selected_gci_pct",
-            "selected_npz", "asymptotic_regime_status"):
-    print(f"{key}: {gci.get(key)}")
-if gci.get("method") != "gci" or gci.get("gci_selection_criterion_met") is not True:
-    raise SystemExit("No eligible GCI selection.")
-if gci.get("selected_mesh_divisions") != [80, 6, 6]:
-    raise SystemExit("Selection differs from the reference benchmark; investigate before proceeding.")
-PYTHON
+python ./tools/inspect_fem3d_gci.py --expected-mesh 80 6 6
 ```
+
+```
+============================================================
+FEM3D - GCI MESH SELECTION
+============================================================
+Run directory       : fem3d/convergence_gci/run_0001
+Selected mesh       : 80x6x6
+Selected step       : 4
+Estimated GCI       : 0.47775504 %
+Asymptotic regime   : Not assessed
+Selection criterion : PASSED
+Expected mesh       : 80 x 6 x 6
+Reference mesh      : MATCHED
+------------------------------------------------------------
+Selected checkpoint:
+fem3d/convergence_gci/run_0001/step_004/solution.npz
+============================================================
+Report inspection only; the GCI is not recomputed.
+Mesh selection alone does not establish asymptotic convergence.
+```
+
 
 Expected: **80 × 6 × 6**, step 4, GCI approximately **0.47775504%**, triplet (40,60,80). The regime remains `not_assessed`; selection does not certify transverse or stress-field convergence. Preserve the run's reports and selected checkpoint.
 
