@@ -225,12 +225,11 @@ Expected: **80 × 6 × 6**, step 4, GCI approximately **0.47775504%**, triplet (
 ## 7. Solve and time the final FEM3D case
 
 ```bash
-LC_ALL=C /usr/bin/time -f '%e' \
-  -o diagnostics/reproducibility/fem80-direct-seconds.txt \
-  python ./fem3d/run_opensees_csf.py \
-    ./cases/convergence_p_v02/step_003.yaml \
-    ./fem3d/solution_NTM_80.npz \
-    --nx 80 --nu 6 --nv 6
+TIMEFORMAT='%R'
+{ time python ./fem3d/run_opensees_csf.py \
+  ./cases/convergence_p_v02/step_003.yaml \
+  ./fem3d/solution_NTM_80.npz \
+  --nx 80 --nu 6 --nv 6 2>&1; } 2> diagnostics/reproducibility/fem80-direct-seconds.txt
 ```
 
 Expected: 25,920 H8 elements and 31,185 nodes. The archived direct-command time is **60.807686 s**. GNU `time` writes the elapsed seconds to the file shown below. Do not expect the timing to equal a measurement on another machine or operating system.
