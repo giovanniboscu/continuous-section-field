@@ -83,7 +83,7 @@ The backup function stops on the first failed operation and returns a nonzero st
 
 The CUF runner refuses to overwrite nonempty case directories. `--skip-completed` verifies saved hashes **and absolute input paths**. Use it to resume unchanged inputs at the same checkout location. Copied historical outputs remain evidence; moving them to another checkout does not make them a resumable new execution.
 
-### 0.4. Record source and dependency versions
+### 0.4. Record source and dependency versions (optional)
 
 ```bash
 mkdir -p diagnostics/reproducibility
