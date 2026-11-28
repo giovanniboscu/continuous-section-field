@@ -12,119 +12,123 @@ reported as an independent verification that the asymptotic regime has been reac
 
 ## 1. Scope and controlled discretization
 
-Let the beam occupy the interval \(x\in[x_0,x_1]\), with length \(L=x_1-x_0\). In each study, select and hold fixed the transverse H8 mesh parameters
+Let the beam occupy the interval $`x\in[x_0,x_1]`$, with length $`L=x_1-x_0`$. In each study, select and hold fixed the transverse H8 mesh parameters
 
-\[
-N_u=N_u^*,\qquad N_v=N_v^*.
-\]
 
-The values \(N_u^*\), \(N_v^*\) are **user inputs**, not constants in the source code. The only refined parameter is the number of *uniform longitudinal* H8 divisions, \(N_x\), and the corresponding longitudinal mesh size is
 
-\[
+$$
+w(h_x)=u_z^{\mathrm{FEM3D}}(P;h_x,N_{u}^{\ast},N_{v}^{\ast}).
+$$
+
+
+
+The values $`N_u^*`$, $`N_v^*`$ are **user inputs**, not constants in the source code. The only refined parameter is the number of *uniform longitudinal* H8 divisions, $`N_x`$, and the corresponding longitudinal mesh size is
+
+$$
 h_x=\frac{L}{N_x}.
-\]
+$$
 
 The physical CSF geometry, regions, constitutive laws, load and boundary conditions are held unchanged across the study. The existing OpenSees driver obtains this physical information through the CSF public APIs. The convergence tool **does not** reconstruct CSF geometry, perform material interpolation, or evaluate a custom constitutive law. It reads the coordinates, H8 connectivity and solved displacements from each FEM3D checkpoint.
 
-At one fixed *physical* point \(P=(x_P,y_P,z_P)\), belonging to **every** mesh, define the monitored quantity
+At one fixed *physical* point $`P=(x_P,y_P,z_P)`$, belonging to **every** mesh, define the monitored quantity
 
-\[
+$$
 w(h_x)=u_z^{\mathrm{FEM3D}}(P;h_x,N_u^*,N_v^*).
-\]
+$$
 
-If \(P\) is a mesh node, the stored displacement is used directly. Otherwise, the displacement is evaluated with the ordinary H8 isoparametric functions on the stored FEM mesh:
+If $`P`$ is a mesh node, the stored displacement is used directly. Otherwise, the displacement is evaluated with the ordinary H8 isoparametric functions on the stored FEM mesh:
 
-\[
+$$
 \mathbf u_h(P)=\sum_{a=1}^{8}N_a(\boldsymbol\xi_P)\,\mathbf d_a,\qquad
 P=\sum_{a=1}^{8}N_a(\boldsymbol\xi_P)\,\mathbf X_a.
-\]
+$$
 
-Here \(\mathbf X_a\) and \(\mathbf d_a\) are the saved FEM nodal coordinates and displacement vectors. The second relation locates \(P\) *within the existing H8 element*; it is not an independent reconstruction of the CSF physical model. If the point cannot be found, the script stops with an error rather than changing \(P\).
+Here $`\mathbf X_a`$ and $`\mathbf d_a`$ are the saved FEM nodal coordinates and displacement vectors. The second relation locates $`P`$ *within the existing H8 element*; it is not an independent reconstruction of the CSF physical model. If the point cannot be found, the script stops with an error rather than changing $`P`$.
 
 ## 2. Three-grid Richardson model - ASME V&V 10.1, Eq. (4)
 
 For a triplet ordered **fine, medium, coarse**, write
 
-\[
+$$
 h_1<h_2<h_3,\qquad w_i=w(h_i),\quad i=1,2,3.
-\]
+$$
 
 Under the asymptotic error-expansion assumption of Section 7.2, the monitored response is modeled by
 
-\[
+$$
 w(h)=w_\infty+A h^p+\text{higher-order terms},
-\]
+$$
 
-where \(w_\infty\) is the limiting solution under *longitudinal refinement with fixed transverse resolution*, \(A\) is a coefficient and \(p>0\) is the **observed** longitudinal order. The asymptotic assumption must be considered when interpreting the GCI: it is not established merely by obtaining three numerical values.
+where $`w_\infty`$ is the limiting solution under *longitudinal refinement with fixed transverse resolution*, $`A`$ is a coefficient and $`p>0`$ is the **observed** longitudinal order. The asymptotic assumption must be considered when interpreting the GCI: it is not established merely by obtaining three numerical values.
 
 ## 3. Observed order - ASME V&V 10.1, Eqs. (6) and (7)
 
-The order \(p\) is inferred **from the three computed solutions**, not imposed as the theoretical order of the H8 element:
+The order $`p`$ is inferred **from the three computed solutions**, not imposed as the theoretical order of the H8 element:
 
-\[
+$$
 \boxed{\frac{w_3-w_2}{w_2-w_1}
 =\frac{h_3^p-h_2^p}{h_2^p-h_1^p}}.
-\]
+$$
 
-The script solves this equation numerically for a **positive** \(p\). It therefore supports **unequal refinement ratios**,
+The script solves this equation numerically for a **positive** $`p`$. It therefore supports **unequal refinement ratios**,
 
-\[
+$$
 r_{21}=\frac{h_2}{h_1},\qquad r_{32}=\frac{h_3}{h_2}.
-\]
+$$
 
-Only for the special case \(r_{21}=r_{32}=r\) does the familiar closed form apply:
+Only for the special case $`r_{21}=r_{32}=r`$ does the familiar closed form apply:
 
-\[
+$$
 p=\frac{\ln[(w_3-w_2)/(w_2-w_1)]}{\ln r}.
-\]
+$$
 
 A zero consecutive change, an oscillatory triplet, a non-positive inferred order, or non-finite data is **reported as an invalid three-grid estimate**. The script does not substitute a fabricated order of convergence or silently select the theoretical order.
 
 ## 4. Richardson estimate - ASME V&V 10.1, Eq. (8)
 
-For a valid observed order \(p\), define the extrapolated response as
+For a valid observed order $`p`$, define the extrapolated response as
 
-\[
+$$
 \boxed{w_{\mathrm{ext}}=w_1+\frac{w_1-w_2}{r_{21}^{p}-1}}.
-\]
+$$
 
 It estimates the longitudinally refined limit in the **fixed** transverse approximation. It is not asserted to be the exact solution of the three-dimensional continuum problem.
 
 ## 5. GCI - ASME V&V 10.1, Eq. (10)
 
-With \(F_s=1.25\) for a three-grid estimate as in the ASME illustration, the fine-grid GCI is
+With $`F_s=1.25`$ for a three-grid estimate as in the ASME illustration, the fine-grid GCI is
 
-\[
+$$
 \boxed{\mathrm{GCI}_{21}(\%)=
 100\,\frac{F_s}{r_{21}^{p}-1}
 \left|\frac{w_1-w_2}{w_1}\right|},\qquad w_1\ne0.
-\]
+$$
 
-The result is a **percentage** relative to the fine-grid displacement. The code also reports the associated dimensional interval centered at \(w_1\):
+The result is a **percentage** relative to the fine-grid displacement. The code also reports the associated dimensional interval centered at $`w_1`$:
 
-\[
+$$
 \left[w_1-|w_1|\frac{\mathrm{GCI}_{21}(\%)}{100},\;
       w_1+|w_1|\frac{\mathrm{GCI}_{21}(\%)}{100}\right].
-\]
+$$
 
-**This interval is an estimated error band, not a mathematically guaranteed bound.** Its interpretation relies on being sufficiently close to the asymptotic regime. Section 7.2 specifically identifies agreement of the observed \(p\) with a known theoretical order as strong evidence of asymptotic convergence. For the present 3D discretization, this script does **not** invent such a theoretical order: it reports \(p\) for scientific assessment.
+**This interval is an estimated error band, not a mathematically guaranteed bound.** Its interpretation relies on being sufficiently close to the asymptotic regime. Section 7.2 specifically identifies agreement of the observed $`p`$ with a known theoretical order as strong evidence of asymptotic convergence. For the present 3D discretization, this script does **not** invent such a theoretical order: it reports $`p`$ for scientific assessment.
 
-Section 7.2 **recommends**, rather than mandates, successive refinement ratios greater than **1.3**. The software records the actual ratios \(r_{21}\) and \(r_{32}\). It introduces a **separate study-specific selection gate**, requiring both ratios to exceed the value of `--min-refinement-ratio` (default 1.3). A user-specified value other than 1.3 is **not** an ASME recommendation. The numerical GCI is reported independently even if the ratio gate fails.
+Section 7.2 **recommends**, rather than mandates, successive refinement ratios greater than **1.3**. The software records the actual ratios $`r_{21}`$ and $`r_{32}`$. It introduces a **separate study-specific selection gate**, requiring both ratios to exceed the value of `--min-refinement-ratio` (default 1.3). A user-specified value other than 1.3 is **not** an ASME recommendation. The numerical GCI is reported independently even if the ratio gate fails.
 
 ## 6. Software decision rule (not a normative assertion of convergence)
 
 For each *predeclared* three-mesh triplet, the numerical calculations produce
-\(p\), \(w_{\mathrm{ext}}\), \(\mathrm{GCI}_{21}\), and the two refinement ratios.
+$`p`$, $`w_{\mathrm{ext}}`$, $`\mathrm{GCI}_{21}`$, and the two refinement ratios.
 There are **three distinct levels of reporting**:
 
-1. **Numerical GCI estimate available:** three finite displacements permit a positive observed order \(p\) and a nonzero fine-grid displacement. An invalid fit is reported, not silently repaired.
-2. **GCI below the study threshold:** the valid three-grid GCI satisfies \(\mathrm{GCI}_{21}\leq\tau\). Here \(\tau\) is chosen by the analyst, **not** specified by ASME V&V 10.1; for example, `--tolerance-pct 0.5` means 0.5%.
+1. **Numerical GCI estimate available:** three finite displacements permit a positive observed order $`p`$ and a nonzero fine-grid displacement. An invalid fit is reported, not silently repaired.
+2. **GCI below the study threshold:** the valid three-grid GCI satisfies $`\mathrm{GCI}_{21}\leq\tau`$. Here $`\tau`$ is chosen by the analyst, **not** specified by ASME V&V 10.1; for example, `--tolerance-pct 0.5` means 0.5%.
 3. **Eligible for selection under the software policy:** in addition to (2), *both* refinement ratios exceed the user-defined minimum `--min-refinement-ratio`. This extra gate is a deliberately chosen **software policy**, not a mandatory ASME acceptance test. The program retains the **first eligible fine mesh** according to the predeclared ordering.
 
 These conditions are recorded **separately** as `gci_valid_estimate`,
 `meets_tolerance`, `study_minimum_ratios_met`, and `eligible_for_selection` in
 `convergence.csv`. The second field denotes **only** whether the valid numerical
-GCI falls below \(\tau\); it is possible for the GCI threshold to be met
+GCI falls below $`\tau`$; it is possible for the GCI threshold to be met
 but the mesh to be ineligible under the separate refinement-ratio gate.
 
 ### What the result does and does not establish
@@ -132,7 +136,7 @@ but the mesh to be ineligible under the separate refinement-ratio gate.
 - **`gci_selection_criterion_met`** (final `status`): a mesh has been selected under the **study's numerical rule**. It does **not** establish that the asymptotic range was independently verified.
 - **`gci_selection_criterion_not_met`** (final `status`): no mesh in the completed set satisfies the study's selection rule.
 - **`in_progress`** and **`failed`**: the study is incomplete or has encountered a failure; neither is a mesh-convergence conclusion.
-- **`asymptotic_regime_status: not_assessed`**: the program reports observed \(p\) and mesh histories, but performs **no independent test** proving that neglected higher-order terms in the Richardson expansion are small.
+- **`asymptotic_regime_status: not_assessed`**: the program reports observed $`p`$ and mesh histories, but performs **no independent test** proving that neglected higher-order terms in the Richardson expansion are small.
 - **`converged: null`** in **both** modes: neither a GCI-threshold test nor a two-mesh relative-change test proves convergence independently. In `relative` mode, the final status is `relative_change_criterion_met` or `relative_change_criterion_not_met`, explicitly **not** an ASME GCI result.
 
 Even if the computed GCI is small, it is a **conditional estimate of longitudinal discretization uncertainty for the monitored response** with transverse approximation held fixed. In the ASME example, comparison between a known theoretical order and the observed order provides additional evidence of asymptotic behavior. For the present H8 case, the program **does not impose or assume a theoretical order**. A researcher must examine the displacement sequence, the observed orders and any independent evidence before describing the asymptotic regime in a paper. No convergence of the full three-dimensional displacement field, transverse discretization, stresses or strain energy is claimed.
@@ -241,7 +245,7 @@ immutable manifest and separate solved H8 NPZ per mesh. A completed v03 run
 can be reevaluated with the corrected reporting semantics described above.
 
 - `manifest.json`: source-file fingerprints, fixed transverse resolution, observed physical point, solver path, predeclared mesh schedule and GCI triplets, and study-specific thresholds.
-- `convergence.csv`: physical point displacement, H8 mesh counts, triplet IDs, \(r_{21}\), \(r_{32}\), \(p\), Richardson estimate and GCI **plus separate threshold and selection eligibility columns**.
+- `convergence.csv`: physical point displacement, H8 mesh counts, triplet IDs, $`r_{21}`$, $`r_{32}`$, $`p`$, Richardson estimate and GCI **plus separate threshold and selection eligibility columns**.
 - `convergence.md`: mathematical interpretation, complete mesh table and an explicitly conditional selected fine mesh, if any.
 - `convergence_result.json`: `status` is **`gci_selection_criterion_met`** or **`gci_selection_criterion_not_met`** when finished, `gci_threshold_met_any_valid_triplet` records whether any valid numerical GCI falls below the threshold (or is `null` when none is evaluable), `gci_selection_criterion_met` records the additional software gate, `asymptotic_regime_status` is **`not_assessed`**, and `converged` is **`null`** in either method. The older `gci_acceptance_threshold_met` field remains an alias of `gci_threshold_met_any_valid_triplet` for compatibility, not an assertion of model convergence. All selected mesh and NPZ fields refer only to the **study-defined** selection rule.
 - `uz_point_convergence.png`, `gci_convergence.png`, `observed_order.png`: displacement, conditional GCI estimate and observed-order plots; none establishes asymptotic behavior automatically.
