@@ -1,105 +1,103 @@
-# CSF–CUF / OpenSees FEM3D — API-based verification, v01 (2026-11-20)
+# CSF-driven OpenSees FEM3D
 
-## What this package does
+This directory contains one OpenSees `stdBrick` (H8) implementation for the I-shaped cantilever verification case. The model is defined by the existing CSF model and composite problem, not by the FEM3D driver. The number of polygons, dimensions, material values and longitudinal variations are not embedded in the driver.
 
-Adds a **local-project** OpenSeesPy H8 (`stdBrick`) FEM3D verification driver for an existing `type: composite` CSF–CUF case. The driver reads the **same case, model, physical load and physical clamp** as CUF, without duplicating CSF geometry or YAML parsing. No CSF/CUF library file and no solver routine is changed.
+## 1. Follow the data from CSF to OpenSees
 
-**No YAML file is parsed directly in the FEM code.** The driver uses these *existing* entry points:
+The driver first resolves the case and its physical problem using `load_case()`, `load_problem()` and `build_local_composite_problem()`. `CSFCUFModelBridge.from_yaml()` loads the continuous field using the existing CSF reader. FEM3D itself does not parse a model YAML file.
 
-| Information | Reused API | Why no new implementation is needed |
-|---|---|---|
-| Resolve case and problem | `csf.cuf.case.load_case()`, `csf.cuf.problem.problem_api.load_problem()` | Existing case/problem YAML parser |
-| Instantiate local load and constraint adapters | `build_local_composite_problem()` | Existing local composite loader and factory contract |
-| Create continuous CSF field | `CSFCUFModelBridge.from_yaml()` | Uses the official `CSFReader` internally; FEM never parses CSF YAML |
-| Geometry and topology | `bridge.section_provider.longitudinal_domain()`, `.number_of_domains(x)`, `.domain(x,k)`, `.inspect_section_entities(x)` | CSF section evaluation, stable domain identity, child topology |
-| Materials | `bridge.domain_state(x,k)` | Absolute physical `E`, `G` and Poisson data from CSF |
-| Selected loaded edges | `load.physical_surface_tractions(...)` (new public method on the existing local load) | Shares exactly the same selection/validation with CUF `build_load_vector()` |
-| Physical constraint | `constraint.physical_boundary_condition()` (new public method on the existing local clamp) | Reuses the already-validated full start-section clamp choice |
+| Information needed by FEM3D | Existing public API |
+|---|---|
+| Physical longitudinal endpoints | `bridge.longitudinal_domain()` |
+| Member length | `bridge.field.L` |
+| Number of physical domains | `bridge.section_provider.number_of_domains(x)` |
+| Polygon geometry and exclusions | `bridge.section_provider.domain(x, domain_id)` |
+| Unweighted, signed outer polygon area | `bridge.field.section_area_by_weight(x, include_per_polygon=True)`; use `per_polygon[].area_geom` |
+| Physical edge length | `csf.section_field.get_edge_length(polygon, edge_idx)` |
+| Young's modulus, shear modulus, Poisson coefficient | `bridge.domain_state(x, domain_id)`; read `E`, `G`, `poisson` |
+| Constitutive matrix | `bridge.constitutive_provider.matrix(x, domain_id, y, z)` |
+| Selected loaded edges and signed intensities | `load.physical_surface_tractions(...)` |
+| Physical support | `constraint.physical_boundary_condition()` |
 
-What is **new**: only the conforming multi-domain 3D H8 mesh generation, FE-consistent projected-area nodal loading, `OpenSeesPy` assembly/solve, and NPZ output. The old `run_bending_fem3d_v2.py` has an I-section-only three-polygon mesher and a different load/support. `write_opensees_geometry` is for beam `forceBeamColumn` geometry/station export, not an H8 solid mesh. Neither can replace this new step without changing the mechanical problem.
+The mesher uses `area_geom`, the signed, unweighted geometric area supplied by CSF. The `polygon_area_centroid()` API returns a **weighted** signed area and is not used for this purpose. The net area field `area` also differs from `area_geom` when child polygons exist. The H8 mesher uses the original outer area and rejects exclusions. The shared load adapter obtains the same unweighted signed area from the existing `inspect_section_entities(x)` API (`area_signed`).
 
-## Files
+The CSF edge API is one-based; the numerical mesh's local edges are zero-based. The conversion `edge + 1` changes an index, not a geometric property. The raw polygon passed to the edge API comes from `bridge.field.section(x).polygons`; it is not reconstructed by FEM3D.
 
-```text
-I-Shape_cantilever/
-  adapters/loads/vertical_face_tractions.py         # v03, shared edge-selection API
-  adapters/constraints/physical_start_section_clamp.py  # v03, physical BC API
-  fem3d/run_opensees_csf.py                          # v01, generic Q4->H8 OpenSees driver
+## 2. Build the H8 mesh
+
+`build_h8_mesh()` queries CSF at each longitudinal mesh station. The returned four polygon corners are used for the ordinary bilinear Q4 interpolation of transverse **mesh nodes**. Adjacent Q4 grids are checked for matching edges and merged. Each H8 is then formed from two successive numerical layers.
+
+The signed CSF area and physical edge lengths are supplied by CSF; the cross-product and endpoint-coincidence tests are local mesher compatibility tests. They do not supply physical area, edge length or a longitudinal geometry law. Interface layouts are checked at every sampled station. H8 Jacobians must be positive at the eight Gauss points. The node matching tolerance is a numerical parameter; its longitudinal scale is obtained from `bridge.field.L`.
+
+This is a conforming Q4-to-H8 verification mesher, not a general-purpose solid mesher. It supports convex counterclockwise quadrilaterals, no holes, stable full-edge interfaces and compatible transverse subdivisions. Between two mesh stations the solid geometry is the H8 isoparametric approximation. The continuous CSF geometry is never independently interpolated to obtain model properties.
+
+## 3. Assign material at the geometric H8 centroid
+
+Each `stdBrick` uses one homogeneous material. The sample point is its geometric volume centroid:
+
+```
+V_e = integral over H8 of dV
+p_c = (integral over H8 of p dV) / V_e
 ```
 
-Every modified/new Python file has a version identifier on its **first line**. There is no YAML to replace. These files expect the existing `case.py`, `__main__.py`, and `problem_api.py` v01/v02 local composite support to already be installed.
+The volume and centroid belong to the discrete H8 cell; they use only the mesh coordinates. They are not CSF section properties and do not involve material weighting. The driver evaluates both volume integrals using three Gauss points per natural direction (27 points in total), with the H8 isoparametric Jacobian. The centroid is not the arithmetic mean of the eight vertices or the image of the natural center, although these points may coincide for particular element geometries.
 
-Install the two `adapters/` files by replacing the same local-project paths. Copy the `fem3d/` script into the local project (create the directory if needed). Keep a backup of the previous adapter files.
+The centroid is used only to select the material sampling position. At that position CSF supplies the physical material properties. The displacement-field comparison uses separate sampling rules, as described in [Displacement-field verification](../docs/CSF_CUF_FEM3D_Displacement_Verification_Methodology_Paper.md).
 
-## Commands
+At the resulting `(x, y, z)` and CSF domain ID, `evaluate_materials()` requests both the physical state and its constitutive matrix:
 
-Run from the `cuf/I-Shape_cantilever` project folder with the same environment that runs `csf-cuf`:
+```python
+state = bridge.domain_state(x, domain_id)
+E, G, nu = state.E, state.G, state.poisson
+C = bridge.constitutive_provider.matrix(x=x, domain_id=domain_id, y=y, z=z)
+```
+
+No value of E, G or Poisson's ratio is inferred from C. No physical value is interpolated between the end sections by FEM3D. The CSF bridge evaluates these carriers by longitudinal coordinate and domain; its matrix API also accepts the transverse coordinates. The H8 material remains piecewise constant as a numerical approximation.
+
+`_opensees_material_from_csf_state()` selects a solver representation using the returned state:
+
+- If `poisson` is defined, use `ElasticIsotropic(E, nu)`. Verify that the solver's corresponding shear coefficient and full stiffness matrix match the CSF values. The predicted coefficients are used only to verify the numerical representation, not to set the CSF state.
+- If `poisson` is `None`, use the existing uncoupled two-modulus representation, `ElasticOrthotropic(E,E,E,0,0,0,G,G,G)`. The zero coupling parameters are arguments of that solver representation; the physical Poisson value remains absent.
+- Reject incompatible or unsupported material states and matrices. Do not repair, infer, or approximate missing physical data. A supplied Poisson value of zero is distinct from an absent value.
+
+This supports the isotropic and reduced uncoupled CSF material forms, not arbitrary anisotropy. The full matrix equivalence is checked numerically to the tolerance stated in the adapter before OpenSees is called.
+
+## 4. Assemble, solve and export
+
+The existing `VerticalFaceTractions` problem adapter defines the loaded edges, global-Z direction and signed pressure per projected XY area. `assemble_projected_vertical_face_forces()` performs consistent H8 face quadrature. The original full start-section clamp is converted to fixed translational DOFs. OpenSees assembles and solves the H8 system and supplies the native Gauss-point stresses.
+
+The NPZ contains the original CSF data (`x0`, `x1`, `member_length`, domain association, `element_E`, `element_G`, `element_nu`, `element_C`), the numerical mesh and material sample points, load and reaction resultants, displacements, and native stresses. `element_nu` is NaN only when the CSF state has no Poisson value. `element_C` is the matrix returned by the CSF provider and validated against the assigned solver representation; it is not a matrix recovered from OpenSees.
+
+Constitutive matrices use CUF engineering-shear order:
+
+```
+[xx, yy, zz, yz, xz, xy]
+```
+
+Native OpenSees stresses use the separate exported order:
+
+```
+[xx, yy, zz, xy, yz, xz]
+```
+
+The residual checker uses the exported matrix and the H8 displacement gradient, including the engineering shear factors, when evaluating stresses away from native Gauss points. It never derives material constants. Missing required data causes an error instead of a fallback. Native-stress sectional recovery remains separate from this residual calculation.
+
+## 5. Run the case
+
+Run from the scenario root, with the supplied compatible CSF package installed and, for a solve, OpenSeesPy available.
 
 ```bash
-python fem3d/run_opensees_csf.py \
-  cases/i_shaped_taper80_lagrangeL9_v4_E10_web3_composite.yaml \
-  fem3d/output/geometry_material_80pct_fem3d.npz \
-  --nx 16 --nu 3 --nv 3
+python fem3d/run_opensees_csf.py cases/step_003.yaml fem3d/mesh_check.npz --nx 8 --nu 3 --nv 3 --mesh-only
+python -m pytest -q fem3d
 ```
 
-`OpenSeesPy` must be installed in that virtual environment (usually `python -m pip install openseespy`). It is intentionally imported only when a solve is requested.
+The first command is a geometry, material, mesh and load check only. Its displacement and Gauss stress arrays are empty and its status is `mesh_only`.
 
-To **validate** the CSF geometry, conforming mesh, material, force resultant and boundary selection **without solving**:
+For a small solved regression before starting a convergence study:
 
 ```bash
-python fem3d/run_opensees_csf.py \
-  cases/i_shaped_taper80_lagrangeL9_v4_E10_web3_composite.yaml \
-  fem3d/output/geometry_material_80pct_mesh_only.npz \
-  --nx 8 --nu 2 --nv 2 --mesh-only
+python fem3d/run_opensees_csf.py cases/step_003.yaml fem3d/solution_check.npz --nx 8 --nu 3 --nv 3
+python fem3d/check_opensees_residuals.py fem3d/solution_check.npz --output-dir fem3d/residuals_check
 ```
 
-The two NPZ files are deliberately distinguishable: `status` is `solved_opensees` only after a successful OpenSees solve, and `mesh_only` otherwise. For `mesh_only`, the `displacement` array is empty and must **never** be used as a reference solution.
-
-## What stays identical to the CUF mechanical problem
-
-- CSF evaluated continuously by the same field and domain providers; no nine-domain or I-section assumption.
-- `lower_z_MPa: -7.17` and the polygon names are supplied **only by the already-existing composite problem**; no parallel FEM YAML options are introduced.
-- Load direction **global Z**, with density relative to the **projected XY area**, exactly as in the CUF adapter: `t = pz * abs(n_z) * e_z` per unit physical face area. It is **not** a normal pressure or a traction constant per actual inclined area.
-- All translations on the initial end section are fixed; the far end is free. The CUF SVD clamp and the FEM fixed nodal translations represent the same physical condition but have different discretized algebraic forms.
-- `axial_gauss` and `edge_gauss` from the load adapter also control the FE-consistent surface quadrature; `face_gauss` stays unused, as in the old adapter.
-
-## Geometric and material scope; no silent approximations
-
-The domain count comes from CSF and is not hardcoded. The initial **H8 mesher** accepts:
-
-- Any positive number of **convex, counterclockwise Q4** solid domains, with stable CSF topology from S0 to S1.
-- Shared interfaces only if they match as **entire edges**; shared nodes are merged, and a nonconforming interface or T-junction is rejected with a specific error. The same subdivision counts `nu` and `nv` apply to each Q4; when shared edges use different local orientations, incompatible counts are rejected.
-- No void material domains, nested polygons, cut-outs, changing connectivity, inverted or concave Q4s. These require future meshing work, not a special case for nine domains.
-
-The **loaded-edge adapter** additionally requires exactly two edges parallel to global Y on each selected Q4; longitudinally inclined/tapered physical surfaces are supported. The selected edge must be externally exposed. Unselected domains do not need Y-parallel edges to be meshed.
-
-OpenSees `ElasticIsotropic` requires `G = E / [2(1+nu)]`. This relation is checked for each CSF material state at each H8 element midpoint. A material not satisfying the isotropic relation raises an error. Variable `E(x)` is approximated **piecewise constant per H8 element** at its longitudinal midpoint and is resolved by subsequent **FEM convergence refinement**; it is not silently treated as constant across the whole beam.
-
-## NPZ data contract
-
-The compressed NPZ contains, among others:
-
-- `nodes`, `elements` (standard H8 local ordering, zero-based indices), `element_region`, `element_region_names`, `element_xmid`;
-- `element_E`, `element_G`, `element_nu`, `element_material_tag`;
-- `loaded_faces`, `loaded_face_pz`, `loaded_face_domain`, `nodal_loads`, `force_resultant_N`, `moment_resultant_Nmm`;
-- `end0_nodes`, `end1_nodes`, `support_reactions`;
-- `displacement` (N x 3, only when solved), `status`, `mesh_divisions`, `case_name`, `model_path`, `problem_path`, `x0`, `x1`.
-
-The principal geometry/displacement arrays follow the convention of the supplied older OpenSees FEM3D NPZ. No legacy three-polygon vertex-track assumptions are imposed. A generic FEM–CUF comparison can be developed separately after the two convergence studies.
-
-## Verification performed for this package
-
-**Executed without OpenSees:**
-
-1. CUF `build_load_vector()` original v02 versus new v03 on the same CSF model and test CUF basis/mesh: **byte-identical vector, resultant and moment**.
-2. Selected loaded CSF domains: **7, 8, 9**, with exactly three lower exterior faces.
-3. Physical resultant: **F = (0,0,-473220) N**; reference **M_y = +236610000 Nmm**, for the 1000 mm taper and bottom flange width 66 mm.
-4. Actual CSF model: conforming meshes at `(nx,nu,nv)` of `(1,1,1)`, `(4,2,2)` and `(8,3,3)`; all H8 Gauss Jacobians positive.
-5. Synthetic CSF-compatible providers: **1, 2, 5, 12** domains; shared-edge conformity passes; a partial-edge T-junction is rejected.
-6. `--mesh-only` executes all the way through NPZ output with `status=mesh_only`.
-
-**NOT executed in this environment:** the actual OpenSees solve, because `openseespy` is not installed here. There is no claim yet of a verified OpenSees displacement solution; run the first modest mesh on the user's OpenSees-enabled machine and check reactions and displacement sanity before launching convergence.
-
-Official OpenSees references for the `stdBrick` node contract and `ElasticIsotropic` are:
-- https://opensees.github.io/OpenSeesDocumentation/user/manual/model/elements/stdBrick.html
-- https://openseespydoc.readthedocs.io/en/stable/src/stdBrick.html
+Use a fresh output directory for each verification run. Supply a solved checkpoint containing all required fields, including `element_C` for residual evaluation and `member_length` for convergence analysis. The mesh-only check and unit tests do not replace a solved OpenSees verification or a mesh convergence study.

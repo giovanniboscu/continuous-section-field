@@ -1,4 +1,4 @@
-# Version: CSF-CUF OpenSees H8 equilibrium residuals v01 - 2026-11-20
+# Version: CSF-CUF OpenSees H8 equilibrium residuals - exported constitutive matrix
 """Independent, read-only residual audit of the CSF-driven OpenSees H8 NPZ.
 
 No OpenSees restart and no CSF/YAML parsing. Reconstructs, from the exact
@@ -61,16 +61,28 @@ def _surface_shape(a, b):
     return n,da,db
 
 
-def _material_lambda(E, Gv, nu):
-    if (np.any(E<=0) or np.any(Gv<=0) or np.any(nu<=-1)
-            or np.any(nu>=0.5)):
-        raise ValueError('Nonphysical E, G or Poisson ratio')
-    if not np.allclose(Gv, E/(2*(1+nu)), rtol=1e-9, atol=1e-8):
-        raise ValueError('NPZ material parameters violate isotropic G=E/(2*(1+nu))')
-    return E*nu/((1+nu)*(1-2*nu))
+def _stress_from_gradient(C, du):
+    """Apply the exported CSF matrix in CUF engineering-shear order.
+
+    du[e,i,j] is the derivative of displacement i with respect to coordinate j.
+    The constitutive matrix maps [exx, eyy, ezz, gyz, gxz, gxy] to
+    [sxx, syy, szz, tyz, txz, txy]. No material coefficients are inferred.
+    This linear operation also applies to derivatives of the gradient.
+    """
+    strain = np.column_stack((du[:, 0, 0], du[:, 1, 1], du[:, 2, 2],
+                              du[:, 1, 2] + du[:, 2, 1],
+                              du[:, 0, 2] + du[:, 2, 0],
+                              du[:, 0, 1] + du[:, 1, 0]))
+    stress = np.einsum('eij,ej->ei', C, strain)
+    tensor = np.empty_like(du)
+    tensor[:, 0, 0], tensor[:, 1, 1], tensor[:, 2, 2] = stress[:, :3].T
+    tensor[:, 1, 2] = tensor[:, 2, 1] = stress[:, 3]
+    tensor[:, 0, 2] = tensor[:, 2, 0] = stress[:, 4]
+    tensor[:, 0, 1] = tensor[:, 1, 0] = stress[:, 5]
+    return tensor
 
 
-def _stress_batch(X, U, lam, shear, q):
+def _stress_batch(X, U, C, q):
     """One-sided exact H8 stress at natural q, one q per element."""
     q=np.asarray(q,dtype=float)
     fact=1 + SIGNS[None,:,:]*q[:,None,:]
@@ -85,14 +97,11 @@ def _stress_batch(X, U, lam, shear, q):
     invJ=np.linalg.inv(J)
     gN=np.einsum('eik,ekj->eij',d,invJ)
     du=np.einsum('eic,eij->ecj',U,gN)
-    sig=shear[:,None,None]*(du+du.transpose(0,2,1))
-    tr=np.trace(du,axis1=1,axis2=2)
-    for j in range(3):
-        sig[:,j,j]+=lam*tr
+    sig = _stress_from_gradient(C, du)
     return sig
 
 
-def _volumetric_batch(X,U,lam,shear):
+def _volumetric_batch(X,U,C):
     """Return element f_int, volume and exact Gauss-weighted RMS div sigma."""
     m=len(X)
     fint=np.zeros((m,8,3),dtype=float)
@@ -107,10 +116,7 @@ def _volumetric_batch(X,U,lam,shear):
         invJ=np.linalg.inv(J)
         grad=np.einsum('ik,ekj->eij',d,invJ)
         du=np.einsum('eic,eij->ecj',U,grad)
-        sig=shear[:,None,None]*(du+du.transpose(0,2,1))
-        tr=np.trace(du,axis1=1,axis2=2)
-        for j in range(3):
-            sig[:,j,j]+=lam*tr
+        sig = _stress_from_gradient(C, du)
         fint+=np.einsum('eij,ecj->eic',grad,sig)*det[:,None,None]
         div=np.zeros((m,3),dtype=float)
         for a in range(3):
@@ -119,10 +125,7 @@ def _volumetric_batch(X,U,lam,shear):
             dGrad=(np.einsum('ik,ekj->eij',h[:,:,a],invJ)
                    +np.einsum('ik,ekj->eij',d,dInv))
             dDu=np.einsum('eic,eij->ecj',U,dGrad)
-            dSig=shear[:,None,None]*(dDu+dDu.transpose(0,2,1))
-            dTr=np.trace(dDu,axis1=1,axis2=2)
-            for j in range(3):
-                dSig[:,j,j]+=lam*dTr
+            dSig = _stress_from_gradient(C, dDu)
             div+=np.einsum('eij,ej->ei',dSig,invJ[:,a,:])
         div_sq+=div*div*det[:,None]
         vol+=det
@@ -130,9 +133,10 @@ def _volumetric_batch(X,U,lam,shear):
 
 
 def _read_npz(path):
-    required={'nodes','elements','displacement','element_E','element_G','element_nu',
+    required={'nodes','elements','displacement','element_C','element_C_component_order',
+              'element_region','x0',
               'nodal_loads','end0_nodes','support_reactions',
-              'loaded_faces','loaded_face_pz'}
+              'loaded_faces','loaded_face_pz','load_definition','boundary_definition'}
     with np.load(path,allow_pickle=False) as f:
         missing=required-set(f.files)
         if missing:
@@ -140,9 +144,12 @@ def _read_npz(path):
         status=str(np.asarray(f['status']).item()) if 'status' in f else ''
         if status!='solved_opensees':
             raise ValueError("Expected solved OpenSees NPZ status='solved_opensees', found "+repr(status))
+        if str(f['load_definition'].item()) != 'projected_xy_vertical_global_z':
+            raise ValueError('Unsupported exported physical load definition')
+        if str(f['boundary_definition'].item()) != 'full_section_clamp_start':
+            raise ValueError('Unsupported exported boundary definition')
         data={key:np.asarray(f[key]).copy() for key in required}
-        data['element_region']=np.asarray(f['element_region']) if 'element_region' in f else np.zeros(len(data['elements']),dtype=int)
-        data['x0']=float(np.asarray(f['x0']).item()) if 'x0' in f else float(data['nodes'][:,0].min())
+        data['x0'] = float(data['x0'].item())
     n=len(data['nodes']); ne=len(data['elements'])
     for key in ('nodes','displacement','nodal_loads'):
         if data[key].shape!=(n,3) or not np.isfinite(data[key]).all():
@@ -151,9 +158,15 @@ def _read_npz(path):
     if (conn.shape!=(ne,8) or not np.issubdtype(conn.dtype,np.integer)
             or conn.min()<0 or conn.max()>=n):
         raise ValueError('elements must be zero-based integer H8 connectivity')
-    for key in ('element_E','element_G','element_nu','element_region'):
-        if data[key].shape!=(ne,) or not np.isfinite(data[key]).all():
-            raise ValueError(f'{key} must be finite ({ne},)')
+    region = data['element_region']
+    if region.shape != (ne,) or not np.issubdtype(region.dtype, np.integer) or np.any(region < 0):
+        raise ValueError('Expected one nonnegative CSF domain index per H8')
+    if not np.isfinite(data['x0']):
+        raise ValueError('Missing or invalid original CSF longitudinal origin')
+    if data['element_C'].shape != (ne, 6, 6) or not np.isfinite(data['element_C']).all():
+        raise ValueError('Expected one finite exported CSF 6x6 matrix per H8')
+    if tuple(data['element_C_component_order']) != ('xx','yy','zz','yz','xz','xy'):
+        raise ValueError('Unexpected CSF constitutive component order')
     fixed=data['end0_nodes']
     if (fixed.ndim!=1 or not np.issubdtype(fixed.dtype,np.integer)
             or (len(fixed)>0 and (fixed.min()<0 or fixed.max()>=n))
@@ -170,7 +183,6 @@ def _read_npz(path):
         raise ValueError('Invalid loaded face nodes')
     if data['loaded_face_pz'].shape!=(len(lf),):
         raise ValueError('loaded_face_pz does not match loaded_faces')
-    _material_lambda(data['element_E'],data['element_G'],data['element_nu'])
     return data
 
 
@@ -179,14 +191,14 @@ def _volume_and_nodal(data, batch, out):
     n,ne=len(coords),len(conn)
     fint=np.zeros((n,3),dtype=float)
     region=data['element_region']
-    lam=_material_lambda(data['element_E'],data['element_G'],data['element_nu'])
+    C = data['element_C']
     vol=np.zeros(ne,dtype=float)
     divrms=np.zeros((ne,3),dtype=float)
     for start in range(0,ne,batch):
         end=min(start+batch,ne)
         ids=conn[start:end]
         fint_e,vol_e,div_e=_volumetric_batch(coords[ids],disp[ids],
-                lam[start:end],data['element_G'][start:end])
+                C[start:end])
         np.add.at(fint,ids.ravel(),fint_e.reshape(-1,3))
         vol[start:end]=vol_e
         divrms[start:end]=div_e
@@ -269,8 +281,8 @@ def _face_adjacency(conn):
 
 def _faces(data,out,batch):
     coords,disp,conn=data['nodes'],data['displacement'],data['elements']
-    lam=_material_lambda(data['element_E'],data['element_G'],data['element_nu'])
-    shear=data['element_G']; region=data['element_region']
+    C = data['element_C']
+    region=data['element_region']
     adjacency=_face_adjacency(conn)
     loaded={}
     for face,p in zip(data['loaded_faces'],data['loaded_face_pz']):
@@ -345,12 +357,12 @@ def _faces(data,out,batch):
                 flip=np.where(np.einsum('mi,mi->m',cross,facecent-ec)>0,1.0,-1.0)
                 outward=cross*flip[:,None]/area_factor[:,None]
                 q1=np.einsum('i,mij->mj',n,SIGNS[face_local])
-                s1=_stress_batch(X,U,lam[es],shear[es],q1)
+                s1=_stress_batch(X,U,C[es],q1)
                 traction=np.einsum('mij,mj->mi',s1,outward)
                 if len(side2):
                     q2=np.einsum('i,mij->mj',n,SIGNS[e2_local])
                     s2=_stress_batch(coords[conn[e2[side2]]],disp[conn[e2[side2]]],
-                                     lam[e2[side2]],shear[e2[side2]],q2)
+                                     C[e2[side2]],q2)
                     traction[side2]-=np.einsum('mij,mj->mi',s2,outward[side2])
                 p=np.array([k[4] for k in e],dtype=float)
                 # The adapter's projected XY law: t = pz*|n_z|*e_z.
@@ -468,10 +480,10 @@ def run(path:Path,out:Path,batch:int=384,plots=True):
     print('[faces] '+', '.join(f'{kind}: {face_summary[kind].get("faces",0)}'
           for kind in ('free','loaded','interface')),flush=True)
     summary={
-        'version':'CSF-CUF OpenSees H8 equilibrium residuals v01 - 2026-11-20',
+        'version':'CSF-CUF OpenSees H8 equilibrium residuals - exported constitutive matrix',
         'input_npz':str(path.resolve()),
         'coordinate_convention':'(x,y,z)_OpenSees=(Z,X,Y)_CSF',
-        'stress_components':'Cartesian physical x,y,z; stress from each element E,G,nu',
+        'stress_components':'Cartesian physical x,y,z; stress from the exported element_C and H8 displacement gradient',
         'method':{'nodal':'f_int = sum_e integral(B^T sigma dV); r_free=f_int-f_ext; r_fixed=support_reaction',
                   'volume':'Exact div(sigma) for isoparametric H8 and elementwise constant elastic C; 2x2x2 Gauss RMS',
                   'exterior':'At 2x2 face Gauss, residual sigma*n - pz*abs(n_z)*e_z on loaded, sigma*n on free',

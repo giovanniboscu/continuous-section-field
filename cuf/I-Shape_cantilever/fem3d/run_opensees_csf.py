@@ -1,14 +1,22 @@
-# Version: CSF-CUF OpenSees CSF-driven H8 FEM3D v01 - 2026-11-20
-"""Independent OpenSees stdBrick H8 verification model for a CSF-CUF case.
+# Version: CSF/CUF OpenSees H8 unified solver - physical property contract
+"""OpenSees-only stdBrick H8 verification model for a CSF-CUF case.
+
+Material is homogeneous inside each OpenSees stdBrick and sampled at its
+material-independent VOLUME CENTROID. Independent E/G are supported through
+ElasticOrthotropic when CUF supplies the uncoupled diagonal 6x6 matrix.
+The present stdBrick geometry is isoparametric and does not exactly represent
+arbitrary CSF longitudinal curvature. Do not use as a general CSF FEM3D solver.
 
 Uses only established public CSF/CUF APIs to obtain the model and problem:
     load_case -> load_problem -> build_local_composite_problem
-    CSFCUFModelBridge -> section_provider / domain_state
+    CSFCUFModelBridge -> field.L / section_provider / domain_state
+    field.section_area_by_weight / csf.section_field.get_edge_length
+    constitutive_provider.matrix
     local physical_surface_tractions / physical_boundary_condition
 
 No YAML is parsed or interpreted by this FEM driver.  No number of CSF domains,
 I-section geometry, material names, surface names or load magnitude is built in.
-The new code covers only the missing H8 volume meshing and 3D OpenSees solve.
+The solver writes a complete reproducible checkpoint, including native OpenSees Gauss stresses.
 
 Initial geometric scope is strict: conforming, convex, CCW Q4 domains with
 matching full-edge interfaces and no cutouts/voids.  Unsupported topology is
@@ -23,6 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
+from csf.section_field import get_edge_length
 from csf.cuf.case import load_case
 from csf.cuf.csf_bridge import CSFCUFModelBridge
 from csf.cuf.problem.problem_api import load_problem, build_local_composite_problem
@@ -33,7 +42,7 @@ class H8Mesh:
     nodes: np.ndarray                    # (nnode,3), x,y,z [mm]
     elements: np.ndarray                 # (nel,8), 0-based standard OpenSees ordering
     element_region: np.ndarray           # zero-based CSF domain index
-    element_xmid: np.ndarray
+    element_xmid: np.ndarray             # legacy checkpoint field ONLY; never used to sample materials
     end0_nodes: np.ndarray
     end1_nodes: np.ndarray
     loaded_faces: np.ndarray             # (nface,4) zero-based
@@ -42,7 +51,7 @@ class H8Mesh:
     shared_interface_pairs: int
 
 
-def _q4_vertices(provider, x: float, domain_id: int) -> np.ndarray:
+def _q4_vertices(provider, x: float, domain_id: int, area: float) -> np.ndarray:
     """Get geometry only through the authoritative CSF section provider."""
     domain = provider.domain(x, domain_id)
     if domain.excluded_vertices:
@@ -56,8 +65,7 @@ def _q4_vertices(provider, x: float, domain_id: int) -> np.ndarray:
     edges = np.roll(V, -1, axis=0) - V
     next_edges = np.roll(edges, -1, axis=0)
     cross = edges[:,0] * next_edges[:,1] - edges[:,1] * next_edges[:,0]
-    area = 0.5 * np.sum(V[:, 0] * np.roll(V[:, 1], -1) - V[:, 1] * np.roll(V[:, 0], -1))
-    if area <= 1e-12 or np.min(cross) <= 1e-12:
+    if not np.isfinite(area) or area <= 1e-12 or np.min(cross) <= 1e-12:
         raise ValueError(
             f"CSF domain {domain_id} must have nondegenerate convex CCW Q4 geometry at x={x:g}"
         )
@@ -75,7 +83,7 @@ def _cross2(a, b):
     return float(a[0]*b[1] - a[1]*b[0])
 
 
-def _edge_intersection_kind(A: np.ndarray, B: np.ndarray, tol: float):
+def _edge_intersection_kind(A: np.ndarray, B: np.ndarray, lengths_a, lengths_b, tol: float):
     """Detect shared full edges, and reject partial/T-junction overlaps.
 
     Geometric topology belongs to CSF.  This check is only the FEM-specific
@@ -86,11 +94,11 @@ def _edge_intersection_kind(A: np.ndarray, B: np.ndarray, tol: float):
     for ea in range(4):
         a, b = A[ea], A[(ea+1) % 4]
         ab = b - a
-        length = float(np.linalg.norm(ab))
+        length = lengths_a[ea]
         for eb in range(4):
             c, d = B[eb], B[(eb+1) % 4]
             cd = d - c
-            length2 = float(np.linalg.norm(cd))
+            length2 = lengths_b[eb]
             if length < tol or length2 < tol:
                 continue
             # Segment must lie on the same supporting line, and overlap.
@@ -156,7 +164,7 @@ def _h8_jacobian_check(nodes: np.ndarray, elements: np.ndarray):
                     )
 
 
-def build_h8_mesh(section_provider, *, nx: int, nu: int, nv: int, loaded_edges) -> H8Mesh:
+def build_h8_mesh(bridge, *, nx: int, nu: int, nv: int, loaded_edges) -> H8Mesh:
     """Generate conforming multi-domain H8 directly from CSF sections.
 
     Domain count and cross-sectional dimensions are always queried from CSF.
@@ -165,26 +173,47 @@ def build_h8_mesh(section_provider, *, nx: int, nu: int, nv: int, loaded_edges) 
     """
     if min(nx,nu,nv) < 1:
         raise ValueError("FEM mesh requires nx, nu, nv >= 1")
-    x0,x1 = section_provider.longitudinal_domain()
+    section_provider = bridge.section_provider
+    x0,x1 = bridge.longitudinal_domain()
     xs = np.linspace(x0,x1,nx+1)
     domains = tuple(range(1,section_provider.number_of_domains(x0)+1))
     if not domains:
         raise ValueError("CSF model contains no material domains")
     if section_provider.number_of_domains(x1) != len(domains):
         raise ValueError("CSF domain count changes between S0 and S1")
-    geometry0 = {k:_q4_vertices(section_provider,x0,k) for k in domains}
-    geometry1 = {k:_q4_vertices(section_provider,x1,k) for k in domains}
-    scale = max(1.0, max(float(np.max(np.abs(V))) for V in (*geometry0.values(),*geometry1.values())))
+    def station_geometry(x):
+        # CSF reports the signed, unweighted outer area in area_geom.
+        # polygon_area_centroid() is weighted and is deliberately NOT used.
+        report = bridge.field.section_area_by_weight(x, include_per_polygon=True)
+        areas = {record['idx'] + 1: record['area_geom']
+                 for record in report['per_polygon']}
+        return {k: _q4_vertices(section_provider, x, k, areas[k]) for k in domains}
+
+    def station_edge_lengths(x):
+        # CSF's public edge API is one-based; mesh edge numbers are zero-based.
+        polygons = bridge.field.section(x).polygons
+        return {k: tuple(get_edge_length(polygons[k - 1], edge + 1)
+                         for edge in range(4)) for k in domains}
+
+    geometry0 = station_geometry(x0)
+    geometry1 = station_geometry(x1)
+    scale = max(1.0, max(float(np.max(np.abs(V)))
+                         for V in (*geometry0.values(), *geometry1.values())))
     tol = 1e-9 * scale
-    shared = []
-    for i,k in enumerate(domains):
-        for j in domains[i+1:]:
-            before = _edge_intersection_kind(geometry0[k],geometry0[j],tol)
-            after = _edge_intersection_kind(geometry1[k],geometry1[j],tol)
-            if before != after:
-                raise ValueError(f"CSF domains {k} and {j} change interface topology")
-            for edge_k, edge_j in before:
-                shared.append((k,edge_k,j,edge_j))
+
+    def interface_pairs(geometry, lengths):
+        # These are H8 meshing compatibility checks, not a second physical
+        # topology model. CSF supplies both corners and physical edge lengths.
+        pairs = []
+        for i, k in enumerate(domains):
+            for j in domains[i + 1:]:
+                for edge_k, edge_j in _edge_intersection_kind(
+                    geometry[k], geometry[j], lengths[k], lengths[j], tol
+                ):
+                    pairs.append((k, edge_k, j, edge_j))
+        return pairs
+
+    shared = interface_pairs(geometry0, station_edge_lengths(x0))
 
     # Merge coincident Q4 nodes across all CSF domains at every x station.
     vertices = []
@@ -192,10 +221,13 @@ def build_h8_mesh(section_provider, *, nx: int, nu: int, nv: int, loaded_edges) 
     for x in xs:
         if section_provider.number_of_domains(float(x)) != len(domains):
             raise ValueError("CSF domain count changes at an interior station")
+        geometry = station_geometry(float(x))
+        if interface_pairs(geometry, station_edge_lengths(float(x))) != shared:
+            raise ValueError(f"Incompatible H8 interface layout at x={x:g}")
         cmap = {}
         layer = {}
         for k in domains:
-            V = _q4_vertices(section_provider,float(x),k)
+            V = geometry[k]
             grid = np.empty((nv+1,nu+1),dtype=np.int64)
             for iv in range(nv+1):
                 for iu in range(nu+1):
@@ -263,7 +295,7 @@ def build_h8_mesh(section_provider, *, nx: int, nu: int, nv: int, loaded_edges) 
                 f"H8 adjacency count={appearances}"
             )
 
-    tolx=1e-10*max(1.0, abs(x1-x0))
+    tolx=1e-10*max(1.0, bridge.field.L)
     end0=np.flatnonzero(np.abs(nodes[:,0]-x0)<=tolx)
     end1=np.flatnonzero(np.abs(nodes[:,0]-x1)<=tolx)
     return H8Mesh(
@@ -316,81 +348,198 @@ def assemble_projected_vertical_face_forces(mesh: H8Mesh, *, axial_gauss: int, e
     return nodal,direct_force,direct_moment
 
 
+# The 8 local positions of the standard H8, in the same order as the mesh.
+_H8_SIGNS = np.array([
+    [-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
+    [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1],
+], dtype=float)
+
+
+def _h8_shape_and_gradients(r: float, s: float, t: float):
+    """Trilinear H8 shape functions and derivatives in natural coordinates."""
+    q = np.array([r, s, t], dtype=float)
+    factors = 1.0 + _H8_SIGNS * q
+    shape = np.prod(factors, axis=1) / 8.0
+    deriv = np.empty((8, 3), dtype=float)
+    for i in range(3):
+        j, k = (v for v in range(3) if v != i)
+        deriv[:, i] = _H8_SIGNS[:, i] * factors[:, j] * factors[:, k] / 8.0
+    return shape, deriv
+
+
+def geometric_h8_centroid(xyz: np.ndarray) -> tuple[np.ndarray, float]:
+    """Volume centroid of the DISCRETE H8, without any material weighting.
+
+    x_c = (integral_V x dV) / (integral_V dV).
+    This is NOT the arithmetic mean of eight vertices and NOT a
+    reconstruction of CSF geometry from its terminal sections.
+
+    3-point Gauss integration per direction evaluates the polynomial
+    isoparametric volume integrals of a trilinear H8 accurately.
+    """
+    xyz = np.asarray(xyz, dtype=float)
+    if xyz.shape != (8, 3) or not np.all(np.isfinite(xyz)):
+        raise ValueError('H8 geometric centroid needs eight finite 3D nodes')
+    gauss, weights = np.polynomial.legendre.leggauss(3)
+    volume = 0.0
+    first_moment = np.zeros(3, dtype=float)
+    for r, wr in zip(gauss, weights):
+        for q, wq in zip(gauss, weights):
+            for t, wt in zip(gauss, weights):
+                N, dN = _h8_shape_and_gradients(r, q, t)
+                jac = xyz.T @ dN
+                dv = float(np.linalg.det(jac)) * wr * wq * wt
+                if not np.isfinite(dv) or dv <= 0.0:
+                    raise ValueError('Invalid H8 Jacobian during geometric centroid integration')
+                volume += dv
+                first_moment += (N @ xyz) * dv
+    if not np.isfinite(volume) or volume <= 0.0:
+        raise ValueError('Invalid H8 volume for geometric centroid')
+    return first_moment / volume, volume
+
+
+def _opensees_material_from_csf_state(state, C: np.ndarray, *, element_id: int):
+    """Translate CSF's physical state into an equivalent OpenSees material.
+
+    The candidate matrix below is solely a solver compatibility check. It
+    never supplies or replaces any physical property returned by CSF.
+    """
+    E, G, nu = state.E, state.G, state.poisson
+    C = np.asarray(C, dtype=float)
+    if C.shape != (6, 6) or not np.isfinite(C).all():
+        raise ValueError(f'Invalid CSF matrix for element {element_id}')
+    if not np.isfinite([E, G]).all() or E <= 0 or G <= 0:
+        raise ValueError(f'Invalid or void CSF material for element {element_id}')
+
+    if nu is None:
+        # No Poisson coefficient was supplied. The zeros are solver arguments,
+        # not inferred physical Poisson ratios.
+        name = 'ElasticOrthotropic'
+        args = (E, E, E, 0.0, 0.0, 0.0, G, G, G)
+        expected = np.diag([E, E, E, G, G, G])
+    else:
+        if not np.isfinite(nu) or not -1.0 < nu < 0.5:
+            raise ValueError(f'Invalid CSF Poisson ratio for element {element_id}')
+        name = 'ElasticIsotropic'
+        args = (E, nu)
+        # Evaluate the matrix that this OpenSees parameterization represents.
+        solver_shear = E / (2.0 * (1.0 + nu))
+        solver_lambda = E * nu / ((1.0 + nu) * (1.0 - 2.0 * nu))
+        expected = np.zeros((6, 6))
+        expected[:3, :3] = solver_lambda
+        np.fill_diagonal(expected[:3, :3], solver_lambda + 2.0 * solver_shear)
+        np.fill_diagonal(expected[3:, 3:], solver_shear)
+        if not np.isclose(G, solver_shear, rtol=2e-9, atol=1e-8):
+            raise ValueError(f'CSF E, G and nu are incompatible with {name} in element {element_id}')
+
+    scale = max(1.0, float(np.max(np.abs(C))))
+    if not np.allclose(C, expected, rtol=2e-9, atol=2e-10 * scale):
+        raise NotImplementedError(
+            f'CSF matrix cannot be represented by {name} in element {element_id}; '
+            'no physical properties have been changed.'
+        )
+    return name, args
+
+
 def evaluate_materials(bridge: CSFCUFModelBridge, mesh: H8Mesh):
-    """Use CSF's absolute material carriers; OpenSees requires isotropy."""
-    E,G,nu = np.empty((3,len(mesh.elements)),dtype=float)
-    cache={}
-    for eid,(x,k0) in enumerate(zip(mesh.element_xmid,mesh.element_region)):
-        key=(float(x),int(k0)+1)
-        if key not in cache:
-            state=bridge.domain_state(*key)
-            e,g,n = state.E,state.G,state.poisson
-            if n is None or not (-1.0 < n < 0.5) or e<=0 or g<=0:
-                raise ValueError(f"OpenSees ElasticIsotropic incompatible with CSF domain {key}")
-            if not np.isclose(g,e/(2*(1+n)),rtol=1e-9,atol=1e-8):
-                raise ValueError(
-                    f"CSF domain {key[1]} at x={x:g} has independent G="
-                    f"{g:g}, incompatible with OpenSees ElasticIsotropic E,nu"
-                )
-            cache[key]=(e,g,n)
-        E[eid],G[eid],nu[eid]=cache[key]
-    return E,G,nu
+    """Sample CSF/CUF at the material-independent geometric H8 centroids.
+
+    Each stdBrick gets ONE material (piecewise constant approximation).
+    E/G distributions between elements are owned exclusively by CSF.
+    """
+    ne = len(mesh.elements)
+    centroid = np.empty((ne, 3), dtype=float)
+    volumes = np.empty(ne, dtype=float)
+    E = np.empty(ne, dtype=float)
+    G = np.empty(ne, dtype=float)
+    nu = np.empty(ne, dtype=float)
+    definitions = []
+    matrices = np.empty((ne, 6, 6), dtype=float)
+    for i, (conn, k0) in enumerate(zip(mesh.elements, mesh.element_region)):
+        point, volume = geometric_h8_centroid(mesh.nodes[conn])
+        centroid[i] = point
+        volumes[i] = volume
+        x, y, z = map(float, point)
+        domain_id = int(k0) + 1
+        # Query the physical state and constitutive law at the same point.
+        state = bridge.domain_state(x, domain_id)
+        E[i], G[i] = state.E, state.G
+        nu[i] = np.nan if state.poisson is None else state.poisson
+        C = bridge.constitutive_provider.matrix(x=x, domain_id=domain_id, y=y, z=z)
+        definitions.append(_opensees_material_from_csf_state(state, C, element_id=i + 1))
+        matrices[i] = C
+    return E, G, nu, centroid, volumes, definitions, matrices
 
 
-def solve_opensees(mesh:H8Mesh, E:np.ndarray, nu:np.ndarray, nodal_loads:np.ndarray):
-    """OpenSees 3D solids and fully fixed left section; no CUF code reused."""
+def capture_native_stdbrick_stresses(ops, element_count: int) -> np.ndarray:
+    """Read native OpenSees stresses, without reconstructing a material law.
+
+    Each stdBrick supplies 8 Gauss points and 6 stress components:
+    xx, yy, zz, xy, yz, xz.  Element tags start at 1.
+    """
+    result = np.empty((element_count, 8, 6), dtype=np.float64)
+    for element_id in range(1, element_count + 1):
+        raw = np.asarray(ops.eleResponse(element_id, 'stresses'), dtype=float)
+        if raw.size != 48 or not np.isfinite(raw).all():
+            raise RuntimeError(
+                f'OpenSees stdBrick {element_id}: expected 48 finite native '
+                f'Gauss stress values, received {raw.size}'
+            )
+        result[element_id - 1] = raw.reshape(8, 6)
+    return result
+
+
+def solve_opensees(mesh: H8Mesh, material_definitions, nodal_loads: np.ndarray):
+    """Build and solve OpenSees stdBrick H8; no independent FEM solver."""
     try:
         import openseespy.opensees as ops
     except ImportError as exc:
-        raise RuntimeError(
-            "OpenSeesPy is not available. Install openseespy in your active "
-            "environment or use --mesh-only to verify inputs without solving."
-        ) from exc
+        raise RuntimeError('OpenSeesPy is required (openseespy).') from exc
     ops.wipe()
-    ops.model('basic','-ndm',3,'-ndf',3)
-    for idx,(x,y,z) in enumerate(mesh.nodes,start=1):
-        ops.node(idx,float(x),float(y),float(z))
-    tags={}
-    mat=np.empty(len(mesh.elements),dtype=np.int64)
-    for i,(e,n) in enumerate(zip(E,nu)):
-        key=(float(e),float(n))
+    ops.model('basic', '-ndm', 3, '-ndf', 3)
+    for idx, (x, y, z) in enumerate(mesh.nodes, start=1):
+        ops.node(idx, float(x), float(y), float(z))
+    tags = {}
+    mat = np.empty(len(mesh.elements), dtype=np.int64)
+    for i, (name, args) in enumerate(material_definitions):
+        key = (name, *map(float, args))
         if key not in tags:
-            tag=len(tags)+1
-            tags[key]=tag
-            ops.nDMaterial('ElasticIsotropic',tag,float(e),float(n))
-        mat[i]=tags[key]
-    for eid,(conn,tag) in enumerate(zip(mesh.elements,mat),start=1):
-        ops.element('stdBrick',eid,*[int(a)+1 for a in conn],int(tag))
+            tag = len(tags) + 1
+            tags[key] = tag
+            ops.nDMaterial(name, tag, *map(float, args))
+        mat[i] = tags[key]
+    for eid, (conn, tag) in enumerate(zip(mesh.elements, mat), start=1):
+        ops.element('stdBrick', eid, *[int(a) + 1 for a in conn], int(tag))
     for idx in mesh.end0_nodes:
-        ops.fix(int(idx)+1,1,1,1)
-    ops.timeSeries('Linear',1)
-    ops.pattern('Plain',1,1)
-    for i,force in enumerate(nodal_loads,start=1):
-        if np.any(force!=0):
-            ops.load(i,*map(float,force))
-    def _configure(system):
+        ops.fix(int(idx) + 1, 1, 1, 1)
+    ops.timeSeries('Linear', 1)
+    ops.pattern('Plain', 1, 1)
+    for i, force in enumerate(nodal_loads, start=1):
+        if np.any(force != 0):
+            ops.load(i, *map(float, force))
+    def configure(system):
         ops.wipeAnalysis()
         if system == 'UmfPack':
             ops.system('UmfPack')
         else:
-            ops.system('SparseGeneral','-piv')
+            ops.system('SparseGeneral', '-piv')
         ops.numberer('RCM')
         ops.constraints('Plain')
-        ops.integrator('LoadControl',1.0)
+        ops.integrator('LoadControl', 1.0)
         ops.algorithm('Linear')
         ops.analysis('Static')
-    _configure('UmfPack')
-    status=ops.analyze(1)
+    configure('UmfPack')
+    status = ops.analyze(1)
     if status != 0:
-        # Retain solver fallback from the supplied OpenSees FEM3D driver.
-        _configure('SparseGeneral')
-        status=ops.analyze(1)
+        configure('SparseGeneral')
+        status = ops.analyze(1)
     if status != 0:
-        raise RuntimeError(f"OpenSees static analysis failed: code {status}")
-    u=np.asarray([ops.nodeDisp(i) for i in range(1,len(mesh.nodes)+1)],dtype=float)
+        raise RuntimeError(f'OpenSees static analysis failed: code {status}')
+    u = np.asarray([ops.nodeDisp(i) for i in range(1, len(mesh.nodes) + 1)], dtype=float)
     ops.reactions()
-    reaction=np.asarray([ops.nodeReaction(int(i)+1) for i in mesh.end0_nodes],dtype=float)
-    return u,mat,reaction
+    reactions = np.asarray([ops.nodeReaction(int(i) + 1) for i in mesh.end0_nodes], dtype=float)
+    stresses = capture_native_stdbrick_stresses(ops, len(mesh.elements))
+    return u, mat, reactions, stresses
 
 
 def run(case_yaml: str|Path, output: str|Path, *, nx:int, nu:int, nv:int, mesh_only:bool=False):
@@ -410,6 +559,10 @@ def run(case_yaml: str|Path, output: str|Path, *, nx:int, nu:int, nv:int, mesh_o
     x0,x1=bridge.longitudinal_domain()
     load=problem.load_problem
     constraint=problem.constraint_problem
+    # The edge descriptor is the contract of the existing projected-area
+    # load adapter. Do not apply this numerical load kernel to another law.
+    if type(load).__name__ != 'VerticalFaceTractions':
+        raise NotImplementedError('This FEM3D driver requires VerticalFaceTractions')
     loads_api=getattr(load,'physical_surface_tractions',None)
     bc_api=getattr(constraint,'physical_boundary_condition',None)
     if not callable(loads_api):
@@ -422,8 +575,8 @@ def run(case_yaml: str|Path, output: str|Path, *, nx:int, nu:int, nv:int, mesh_o
     edges=loads_api(section_provider=section_provider,x0=x0,x1=x1)
     if not edges:
         raise ValueError('No nonzero physical surface tractions to assemble')
-    mesh=build_h8_mesh(section_provider,nx=nx,nu=nu,nv=nv,loaded_edges=edges)
-    E,G,nu_el=evaluate_materials(bridge,mesh)
+    mesh=build_h8_mesh(bridge,nx=nx,nu=nu,nv=nv,loaded_edges=edges)
+    E,G,nu_el,centroids,volumes,material_definitions,matrices=evaluate_materials(bridge,mesh)
     if not (hasattr(load,'axial_gauss') and hasattr(load,'edge_gauss')):
         raise TypeError('Surface load adapter must expose axial_gauss and edge_gauss')
     nodal,force,moment=assemble_projected_vertical_face_forces(
@@ -437,10 +590,14 @@ def run(case_yaml: str|Path, output: str|Path, *, nx:int, nu:int, nv:int, mesh_o
         displacement=np.empty((0,3),dtype=float)
         material_tags=np.full(len(mesh.elements),-1,dtype=np.int64)
         support_reactions=np.empty((0,3),dtype=float)
+        gauss_stress=np.empty((0,8,6),dtype=float)
     else:
-        displacement,material_tags,support_reactions=solve_opensees(mesh,E,nu_el,nodal)
+        displacement,material_tags,support_reactions,gauss_stress=solve_opensees(mesh,material_definitions,nodal)
         if not np.all(np.isfinite(displacement)):
             raise RuntimeError('OpenSees returned a non-finite displacement field')
+    reaction_force = support_reactions.sum(axis=0)
+    reaction_moment = (np.cross(mesh.nodes[mesh.end0_nodes], support_reactions).sum(axis=0)
+                       if not mesh_only else np.zeros(3))
     output=Path(output)
     output.parent.mkdir(parents=True,exist_ok=True)
     names = [d['s0_name'] for d in section_provider.inspect_section_entities(x0)]
@@ -449,17 +606,32 @@ def run(case_yaml: str|Path, output: str|Path, *, nx:int, nu:int, nv:int, mesh_o
         nodes=mesh.nodes,elements=mesh.elements,
         element_region=mesh.element_region,element_region_names=np.asarray(names,dtype=str),
         element_xmid=mesh.element_xmid,element_E=E,element_G=G,element_nu=nu_el,
+        element_C=matrices,
+        element_C_component_order=np.asarray(['xx','yy','zz','yz','xz','xy']),
+        element_geometric_centroid=centroids,element_volume=volumes,
+        element_material_kind=np.asarray([k for k,_ in material_definitions],dtype=str),
         element_material_tag=material_tags,
         loaded_faces=mesh.loaded_faces,loaded_face_pz=mesh.loaded_face_pz,
         loaded_face_domain=mesh.loaded_face_domain,
         displacement=displacement,nodal_loads=nodal,
         end0_nodes=mesh.end0_nodes,end1_nodes=mesh.end1_nodes,
         support_reactions=support_reactions,
+        support_reaction_force_N=reaction_force,
+        support_reaction_moment_Nmm=reaction_moment,
+        global_force_balance_N=force+reaction_force if not mesh_only else np.full(3,np.nan),
+        global_moment_balance_Nmm=moment+reaction_moment if not mesh_only else np.full(3,np.nan),
+        element_tag=np.arange(1,len(mesh.elements)+1,dtype=np.int64),
+        gauss_stress_origin=np.asarray('ops.eleResponse(element_tag, stresses)'),
+        gauss_stress=gauss_stress,
+        gauss_stress_component_order=np.asarray(['xx','yy','zz','xy','yz','xz']),
+        gauss_stress_point_order=np.asarray(
+            'OpenSees stdBrick native: r(-,+) outer, s(-,+) middle, t(-,+) inner'),
+        gauss_stress_source=np.asarray('ops.eleResponse(element_id, stresses)'),
         force_resultant_N=force,moment_resultant_Nmm=moment,
         case_name=np.asarray(case.name),
         model_path=np.asarray(str(definition.model_path)),
         problem_path=np.asarray(str(definition.path)),
-        x0=np.asarray(x0),x1=np.asarray(x1),
+        x0=np.asarray(x0),x1=np.asarray(x1),member_length=np.asarray(bridge.field.L),
         mesh_divisions=np.asarray([nx,nu,nv],dtype=np.int64),
         status=np.asarray('mesh_only' if mesh_only else 'solved_opensees'),
         load_definition=np.asarray('projected_xy_vertical_global_z'),

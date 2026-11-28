@@ -1,4 +1,4 @@
-# Version: CSF-CUF local vertical face tractions v03 - 2026-11-20
+# Version: CSF-CUF local vertical face tractions - CSF property contract
 """Reusable vertical global-Z tractions on selected CSF polygon faces.
 
 Local composite adapter: the problem YAML supplies ``polygons`` (CSF names),
@@ -44,11 +44,12 @@ def _vertices(section, x: float, domain_id: int) -> np.ndarray:
         raise ValueError(
             f"CSF domain {domain_id}: nested/cut-out polygons are not supported"
         )
-    area = 0.5 * (
-        np.dot(result[:, 0], np.roll(result[:, 1], -1))
-        - np.dot(result[:, 1], np.roll(result[:, 0], -1))
-    )
-    if area <= 1.0e-10:
+    # Signed, unweighted area is an authoritative CSF property. This shared
+    # adapter must not calculate it independently, even for validation.
+    areas = {record['idx'] + 1: record['area_signed']
+             for record in section.inspect_section_entities(float(x))}
+    area = areas[int(domain_id)]
+    if not np.isfinite(area) or area <= 1.0e-10:
         raise ValueError(
             f"CSF domain {domain_id}: Q4 vertices must be CCW and nondegenerate"
         )
@@ -118,8 +119,8 @@ def _check_exterior_edge(section, x: float, domain_id: int, edge: int) -> None:
 
     This is an explicit check for positive-length overlap in the YZ section,
     including partial overlap. Touching a neighboring edge at a single point
-    is allowed. It checks the two CSF end sections; their affine interpolation
-    retains the same named polygon and homologous edge indices.
+    is allowed. It checks the two CSF end sections. The FEM mesher also
+    verifies exterior-face ownership in its own discretization.
     """
     selected = _vertices(section, x, domain_id)
     a, b = selected[edge], selected[(edge + 1) % 4]
@@ -236,11 +237,6 @@ class VerticalFaceTractions:
         faces_by_domain = {}
         for k, edge, pz, side in selected_faces:
             faces_by_domain.setdefault(k, []).append((edge, side, pz))
-        vdot = {
-            k: (_vertices(section_provider, x1, k)
-                - _vertices(section_provider, x0, k)) / (x1 - x0)
-            for k in faces_by_domain
-        }
 
         print(
             f"[vertical-faces] polygons={list(self.polygons)} "
@@ -265,17 +261,13 @@ class VerticalFaceTractions:
                         j = (edge + 1) % 4
                         for t, w_t in zip(gt, wt):
                             yz = 0.5 * ((1 - t) * V[edge] + (1 + t) * V[j])
-                            pt = 0.5 * (V[j] - V[edge])
-                            px = 0.5 * ((1 - t) * vdot[k][edge] + (1 + t) * vdot[k][j])
-                            normal_area = np.array([
-                                pt[0] * px[1] - pt[1] * px[0],
-                                pt[1],
-                                -pt[0],
-                            ], dtype=float)
-                            # EXACT SAME projected-area law as the original:
-                            # |n_z| dS = |normal_area_z| dt dx, never p_z*dS.
+                            # Only the XY-projected measure is needed. For
+                            # x and natural edge coordinate t, its Jacobian is
+                            # |dy/dt|, irrespective of longitudinal surface tilt.
+                            # This is a quadrature Jacobian, not a CSF geometry law.
+                            projected_jacobian = abs(0.5 * (V[j, 0] - V[edge, 0]))
                             wforce = np.array(
-                                [0.0, 0.0, pz * abs(normal_area[2])], dtype=float,
+                                [0.0, 0.0, pz * projected_jacobian], dtype=float,
                             ) * dx * float(w_t)
                             Fs = np.array([
                                 basis.value(tau, float(yz[0]), float(yz[1]), x=x)

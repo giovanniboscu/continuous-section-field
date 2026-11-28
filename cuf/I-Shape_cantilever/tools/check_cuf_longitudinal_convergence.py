@@ -337,8 +337,8 @@ def markdown_report(h: list[Record], p: list[Record], point: tuple[float, float,
           "- The CSF model, problem, load adapter and constraint adapter SHA-256 hashes agree across both series.",
           "- The response and checkpoint SHA-256 hashes match their archived step manifests."]
     if checked_cases:
-        s += ["- The 19 numerical case configurations were also checked against the step manifests.",
-              "  They all use quadratic transverse `lagrangeL9`, with invariant numerical settings other than longitudinal N/p."]
+        s += [f"- The {len(h) + len(p)} numerical case configurations were also checked against the step manifests.",
+              "  They all use quadratic transverse `lagrangeL9`; the checked fixed settings are the transverse basis/options, longitudinal basis, quadrature method/orders, and MITC correction flag."]
     else:
         s += ["- Numerical case YAML files were not supplied; transverse L9 is identified from the study specification",
               "  but was not independently cross-checked against each YAML. Supply `--cases` to enforce that check."]

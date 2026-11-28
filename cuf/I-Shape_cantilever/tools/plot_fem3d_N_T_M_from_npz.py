@@ -1,8 +1,7 @@
-#!/usr/bin/env python3
 """FEM3D N, Tz and My from NATIVE OpenSees stdBrick Gauss stresses.
 
 The NPZ must contain gauss_stress (nel, 8, 6), as saved by the updated
-run_opensees_csf_native_stresses_v02.py driver. No displacement-to-stress
+run_opensees_csf.py driver. No displacement-to-stress
 reconstruction is used.
 
 Physical sections, area quadrature and reference loading are supplied by public
@@ -20,10 +19,10 @@ sectional traction integral. The 'center' option averages all EIGHT stresses
 for a separate midpoint diagnostic.
 
 Run from cuf/I-Shape_cantilever:
-  python tools/plot_fem3d_N_T_M_native.py \\
+  python tools/plot_fem3d_N_T_M_from_npz.py \\
     --case cases/convergence_h_v02/step_008.yaml \\
     --fem-npz fem3d/native_stress_reference/solution.npz
-  python tools/plot_fem3d_N_T_M_native.py \\
+  python tools/plot_fem3d_N_T_M_from_npz.py \\
     --case cases/convergence_h_v02/step_008.yaml \\
     --fem-npz fem3d/native_stress_reference/solution.npz \\
     --sampling center
@@ -83,15 +82,16 @@ def _physics(case_path: Path):
         raise NotImplementedError('Only the documented lower loaded surfaces are supported')
     if abs(float(load.upper_z)) > 0:
         raise NotImplementedError('Nonzero upper-face load not supported')
-    return case, definition, geometry, section, faces, x0, x1
+    return case, definition, geometry, section, faces, x0, x1, bridge.field
 
 
-def _reference_resultants(section, faces, x: float, x_end: float, order: int):
+def _reference_resultants(section, field, faces, x: float, x_end: float, order: int):
     """Applied loads on [x,x_end] from the CSF sections and load adapter.
 
     This specific adapter prescribes pz per XY-projected face area. The
     three loaded CSF edges of this model are parallel to y at every x.
     """
+    from csf.section_field import get_edge_length
     if x >= x_end:
         return 0., 0., 0.
     gp, gw = np.polynomial.legendre.leggauss(order)
@@ -100,6 +100,7 @@ def _reference_resultants(section, faces, x: float, x_end: float, order: int):
     for q, w in zip(gp, gw):
         xc = float(center + half*q)
         line = 0.
+        polygons = field.section(xc).polygons
         for domain, edge, pz, _side in faces:
             verts = np.asarray(section.domain(x=xc, domain_id=int(domain)).vertices, float)
             if verts.shape != (4, 2):
@@ -108,7 +109,7 @@ def _reference_resultants(section, faces, x: float, x_end: float, order: int):
             b = verts[(int(edge) + 1) % 4]
             if abs(float(a[1]-b[1])) > 1e-8 * max(1., abs(a[1]), abs(b[1])):
                 raise ValueError('CSF loaded edge is not parallel to transverse y')
-            line += float(pz) * abs(float(b[0]-a[0]))
+            line += float(pz) * get_edge_length(polygons[int(domain)-1], int(edge)+1)
         df = float(w) * half * line
         shear += df
         moment -= (xc-x)*df
@@ -245,8 +246,10 @@ class NativeGaussH8:
         return native.mean(axis=0)
 
 
-def _integrate_section(sample: Sample, geom, integrator, evaluator: NativeGaussH8):
-    n = tz = my = area = 0.
+def _integrate_section(sample: Sample, geom, integrator, evaluator: NativeGaussH8, field):
+    # Sectional quadrature integrates the numerical stress field.
+    # The physical section area, reported separately, belongs to CSF.
+    n = tz = my = 0.
     qcount = 0
     x = sample.x
     for domain_id in range(1,geom.number_of_domains(x)+1):
@@ -257,7 +260,7 @@ def _integrate_section(sample: Sample, geom, integrator, evaluator: NativeGaussH
             tz += float(w) * stress[5]      # sigma_xz in native OpenSees order
             my += float(w) * float(z) * stress[0]
             qcount += 1
-        area += float(np.sum(data.weights))
+    area = field.section_area_by_weight(x)["total_area_geometric"]
     return dict(N_N=float(n),Tz_N=float(tz),My_Nmm=float(my),
                 csf_area_mm2=float(area), quadrature_points=qcount)
 
@@ -332,7 +335,7 @@ def _overview(rows: list[dict], output: Path):
     plt.close(fig)
 
 
-def _requested_cuts(raw: str | None, count: int, x0: float, x1: float) -> np.ndarray:
+def _requested_cuts(raw: str | None, count: int, x0: float, member_length: float) -> np.ndarray:
     if raw is None:
         if not 2 <= count <= 200:
             raise ValueError('--points must lie in 2..200')
@@ -342,7 +345,7 @@ def _requested_cuts(raw: str | None, count: int, x0: float, x1: float) -> np.nda
     if (len(frac) < 2 or not np.isfinite(frac).all() or np.any(frac<0)
             or np.any(frac>=1) or np.any(np.diff(frac)<=0)):
         raise ValueError('Cuts must be ordered finite x/L fractions in [0,1)')
-    return x0+(x1-x0)*frac
+    return x0+member_length*frac
 
 
 def main():
@@ -362,13 +365,14 @@ def main():
     case_path=a.case.resolve()
     _project_imports(case_path.parent.parent.parent)
     from csf.cuf.numerics.integration import FixedGaussPolygonIntegrator
-    case,definition,geom,section,faces,x0,x1=_physics(case_path)
+    case,definition,geom,section,faces,x0,x1,field=_physics(case_path)
+    member_length = field.L
     fem_path=a.fem_npz.resolve()
     if not fem_path.is_file(): raise FileNotFoundError(fem_path)
     fem=NativeGaussH8(fem_path,x0,x1)
     if fem.case_name is not None and fem.case_name != case.name:
         raise ValueError(f'Physical case mismatch: NPZ={fem.case_name!r}, case={case.name!r}')
-    targets=_requested_cuts(a.cuts,a.points,x0,x1)
+    targets=_requested_cuts(a.cuts,a.points,x0,member_length)
     samples=fem.select(targets,a.sampling)
     if len(samples)<2:
         raise ValueError('Selected fewer than two distinct physical sections')
@@ -380,9 +384,9 @@ def main():
     print(f'[FEM3D] Sampling={a.sampling}; selected={len(samples)} sections; transverse recovery=P0 per cell',flush=True)
     rows=[]
     for i,sample in enumerate(samples,1):
-        actual=_integrate_section(sample,geom,integrator,fem)
-        ref=_reference_resultants(section,faces,sample.x,x1,a.load_gauss)
-        row={'x_L':(sample.x-x0)/(x1-x0),'x_mm':sample.x,
+        actual=_integrate_section(sample,geom,integrator,fem,field)
+        ref=_reference_resultants(section,field,faces,sample.x,x1,a.load_gauss)
+        row={'x_L':(sample.x-x0)/member_length,'x_mm':sample.x,
              'target_x_mm':sample.target_x,'h8_layer_0based':sample.layer,
              'gauss_plane':sample.gp_side,**actual,
              'N_load_N':ref[0],'Tz_load_N':ref[1],'My_load_Nmm':ref[2],
@@ -413,6 +417,7 @@ def main():
         'Gauss_point_order':'r(-,+) outside, s(-,+) middle, t(-,+) inside; stdBrick C++',
         'sampling':a.sampling,'sampling_points_actual_x_mm':[r['x_mm'] for r in rows],
         'CSF_provider':'SectionalGeometryProvider.quadrature_data',
+        'section_area_source':'CSF section_area_by_weight: total_area_geometric',
         'physical_properties':'Only through CSF public API; no ad hoc interpolation',
         'FEM_element_locator':'Existing plot_strain_stress_boundary_v10.FEM3DH8.evaluate; returned strain discarded',
         'load_reference':'Existing VerticalFaceTractions physical_surface_tractions with CSF domain geometry',

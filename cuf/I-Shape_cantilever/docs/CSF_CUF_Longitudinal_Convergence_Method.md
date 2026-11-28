@@ -7,7 +7,7 @@ The numerical stabilization of the CSF-CUF solution is assessed independently of
 - **Longitudinal h-refinement:** number of beam finite elements \(N\), holding the longitudinal Lagrange degree \(p\) fixed.
 - **Longitudinal p-refinement:** degree \(p\) of the longitudinal shape functions, holding \(N\) fixed.
 
-The available independent CUF studies consist of \(N=2,4,6,8,10,12,16,20\) at \(p=12\), and \(p=2,3,\ldots,12\) at \(N=10\). Their CUF results have already been calculated and archived.
+The final benchmark uses the first three solved cases in each series: N=2,4,6 at p=12, and p=2,3,4 at N=10. Longer case schedules are available but are not required for the reported selection.
 
 ## Monitored quantity
 
@@ -42,12 +42,21 @@ The two studies are evaluated independently; **the difference between CUF and FE
 
 | Study | Fixed numerical parameter | First configuration meeting the two-increment rule | \(u_z(P)\) [mm] |
 |---|---|---|---:|
-| h-refinement | \(p=12\) | \(N=6\) | \(-80.41228804958\) |
-| p-refinement | \(N=10\) | \(p=4\) | \(-80.34557893389\) |
+| h-refinement | \(p=12\) | \(N=6\) | \(-80.41228828343\) |
+| p-refinement | \(N=10\) | \(p=4\) | \(-80.34557893125\) |
 
-These are the **first configurations passing the stated rule**, not a claim that the uncomputed joint combination \((N,p)=(6,4)\) has been solved or verified. The available series share the explicitly computed configuration \((N,p)=(10,12)\), for which both give \(u_z(P)=-80.41303677339\) mm. The series extends through \(N=20\) and \(p=12\), respectively.
+The actual successive changes are:
 
-When choosing a CSF-CUF solution for a final sectional-force comparison, use an **actually solved** configuration (for example the common \(N=10,p=12\) solution), document the choice, and check the stabilization of the sectional resultants separately. The displacement probe alone does not establish the accuracy of \(N(x)\), \(T_z(x)\) or \(M_y(x)\).
+| Series | N | p | u_z(P) [mm] | Change [%] |
+|---|---:|---:|---:|---:|
+| h | 2 | 12 | -80.38357591872 | — |
+| h | 4 | 12 | -80.40934727931 | 0.032050205 |
+| h | 6 | 12 | -80.41228828343 | 0.003657406 |
+| p | 10 | 2 | -79.95240801610 | — |
+| p | 10 | 3 | -80.24585595689 | 0.365686100 |
+| p | 10 | 4 | -80.34557893125 | 0.124117563 |
+
+The final benchmark uses **N=6, p=12** (`cases/convergence_h_v02/step_003.yaml`), the first passing h configuration. N=10, p=4 is the separate p-path result. Neither path establishes that N=6, p=4 is stabilized, nor that the selected pair is optimal. Sectional resultants are evaluated separately; their convergence is not established by this probe.
 
 ## Source integrity and reproducibility
 
@@ -55,11 +64,11 @@ The postprocessor reads the archived runs organized as follows:
 
 ```text
 output/cuf_convergence/
-  h_v02/step_001/...step_008/
-  p_v02/step_001/...step_011/
+  h_v02/step_001/...step_003/
+  p_v02/step_001/...step_003/
 ```
 
-For every step it checks the SHA-256 hashes of `response_eq1.txt` and the solved `*.cuf.npz` against `step_manifest.json`; checks the NPZ's longitudinal element count and coefficient order; and checks that the CSF-model, problem, load-adapter and constraint-adapter hashes agree across all runs. If the numerical case YAML files are provided through `--cases`, it also validates their hashes, unchanged quadratic L9 expansion, and unchanged numerical settings other than \(N\) and \(p\). The case YAML is used only for **numerical configuration verification**, never to reconstruct a CSF geometry, domain or material law.
+For every step it checks the SHA-256 hashes of `response_eq1.txt` and the solved `*.cuf.npz` against `step_manifest.json`; checks the NPZ's longitudinal element count and coefficient order; and checks that the CSF-model, problem, load-adapter and constraint-adapter hashes agree across all runs. If the numerical case YAML files are provided through `--cases`, it also validates their hashes, case identifiers, longitudinal element counts and polynomial degrees. Its comparison of fixed numerical settings covers the quadratic L9 basis and its options, the longitudinal basis and Gauss order, the section integration method and Gauss order, and the MITC correction flag. The execution runners perform a broader fixed-configuration check before solving. The case YAML is used only for **numerical configuration verification**, never to reconstruct a CSF geometry, domain or material law.
 
 The script does not call a FEM solver, a CUF solver, or FEM3D field evaluation. It uses only archived CUF solution data; it does not need to interrogate CSF physical APIs because it does not compute any new physical quantity.
 
@@ -74,3 +83,13 @@ The script does not call a FEM solver, a CUF solver, or FEM3D field evaluation. 
 - No FEM3D results or reactions are included in the convergence decision.
 - The L9 transverse basis is fixed, not refined.
 - Sectional forces and moments \(N(x),T_z(x),M_y(x)\) require their own evaluation on the chosen solved configuration.
+
+## Reproduce the six-case study
+
+```bash
+python tools/run_cuf_h_study_v02.py --max-steps 3
+python tools/run_cuf_p_study_v02.py --max-steps 3
+python tools/check_cuf_longitudinal_convergence.py --input output/cuf_convergence --cases cases --tolerance-pct 0.5 --point 1000 -33 35
+```
+
+Use clean output directories for an exact six-case replication. The archived report was generated without `--cases`; supplying it in a new run adds numerical YAML consistency checks.

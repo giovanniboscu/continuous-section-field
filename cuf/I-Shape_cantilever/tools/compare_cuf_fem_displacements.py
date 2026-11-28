@@ -425,7 +425,7 @@ def weighted_statistics(ucuf,ufem,w):
     return result
 
 
-def write_samples(outdir,kind,data,ucuf,ufem,labels,x0,x1):
+def write_samples(outdir,kind,data,ucuf,ufem,labels,x0,x1,member_length):
     """Export every actual paired sample to CSV and compact NPZ."""
     xyz=data["xyz"]; er=ucuf-ufem
     r=data["region"]
@@ -442,7 +442,7 @@ def write_samples(outdir,kind,data,ucuf,ufem,labels,x0,x1):
         for i,((x,y,z),f,c,e) in enumerate(zip(xyz,ufem,ucuf,er)):
             writer.writerow((i,int(data["element_id"][i]),int(data["node_id"][i]),
                              int(r[i])+1 if r[i]>=0 else "",names[i],int(data["owner_count"][i]),
-                             x,y,z,(x-x0)/(x1-x0),
+                             x,y,z,(x-x0)/member_length,
                              (float(data["volume_weight"][i]) if np.isfinite(data["volume_weight"][i]) else ""),
                              *f,*c,*e,*np.abs(e),
                              float(np.linalg.norm(e)),float(np.linalg.norm(f)),*data["local_q"][i]))
@@ -460,11 +460,11 @@ def write_samples(outdir,kind,data,ucuf,ufem,labels,x0,x1):
     return path,npz
 
 
-def write_grouped_tables(outdir,kind,data,ucuf,ufem,labels,x0,x1,bins):
+def write_grouped_tables(outdir,kind,data,ucuf,ufem,labels,x0,x1,bins,member_length):
     xyz=data["xyz"]
     if bins<=0:
         raise ValueError("--bins must be >=1")
-    position=np.clip((xyz[:,0]-x0)/(x1-x0),0,1)
+    position=np.clip((xyz[:,0]-x0)/member_length,0,1)
     ibin=np.minimum(np.floor(position*bins).astype(int),bins-1)
     records=[]
     for i in range(bins):
@@ -534,7 +534,7 @@ def plot_reports(outdir,kind,data,ucuf,ufem,records,dpi):
 
 
 
-def _axial_node_successors(fem: FEM, x0: float, x1: float):
+def _axial_node_successors(fem: FEM, x0: float, x1: float, member_length: float):
     """Identify existing longitudinal mesh-node chains from OpenSees H8 edges.
 
     The run_opensees_csf.py mesher extrudes CSF Q4 section grids along x.
@@ -542,7 +542,7 @@ def _axial_node_successors(fem: FEM, x0: float, x1: float):
     *existing* FEM nodes gives an unambiguous physical track through the mesh,
     even when transverse coordinates vary with x. No geometry is generated.
     """
-    tol=1e-10*max(1.0,abs(x0),abs(x1),abs(x1-x0))
+    tol=1e-10*max(1.0,abs(x0),abs(x1),member_length)
     forward={}
     backward={}
     for eid,conn in enumerate(fem.elements):
@@ -617,14 +617,14 @@ def _profile_origins(fem: FEM, x0: float, *, requested_ids, requested_yz):
     return ends, unique
 
 
-def export_nodal_profiles(fem: FEM, field, x0: float, x1: float, outdir: Path,
+def export_nodal_profiles(fem: FEM, field, x0: float, x1: float, outdir: Path, member_length: float,
                           *, requested_ids, requested_yz, cuf_nodes, no_plots, dpi):
     """Export U_FEM and U_CUF at identical physical nodal tracks along x.
 
     Transverse (y,z) may vary with x: these are longitudinal lines of the
     physical H8 mesh, not fixed-coordinate straight lines nor section means.
     """
-    successors=_axial_node_successors(fem,x0,x1)
+    successors=_axial_node_successors(fem,x0,x1,member_length)
     starts, choices=_profile_origins(fem,x0,requested_ids=requested_ids,
                                      requested_yz=requested_yz)
     with (outdir/'profile_start_nodes.csv').open('w',newline='',encoding='utf-8') as fh:
@@ -633,7 +633,7 @@ def export_nodal_profiles(fem: FEM, field, x0: float, x1: float, outdir: Path,
         for i in starts:
             w.writerow((int(i),*map(float,fem.nodes[i])))
     profiles=[]
-    x_tol=1e-9*max(1.0,abs(x0),abs(x1),abs(x1-x0))
+    x_tol=1e-9*max(1.0,abs(x0),abs(x1),member_length)
     for seq,(label,start) in enumerate(choices,start=1):
         chain=[int(start)]
         seen=set(chain)
@@ -660,7 +660,7 @@ def export_nodal_profiles(fem: FEM, field, x0: float, x1: float, outdir: Path,
                         'fem_ux','fem_uy','fem_uz','cuf_ux','cuf_uy','cuf_uz',
                         'delta_ux','delta_uy','delta_uz','delta_norm'))
             for i,node in enumerate(ids):
-                w.writerow((int(node),*xyz[i],(xyz[i,0]-x0)/(x1-x0),
+                w.writerow((int(node),*xyz[i],(xyz[i,0]-x0)/member_length,
                             *ufem[i],*ucuf[i],*error[i],float(np.linalg.norm(error[i]))))
         figure=None
         if not no_plots:
@@ -740,7 +740,8 @@ def run(args):
                 raise ValueError("FEM checkpoint references a different CSF model file "
                                  "with different content; use the matching case")
     x0,x1=map(float,bridge.longitudinal_domain())
-    xtol=1e-9*max(1.0,abs(x0),abs(x1),abs(x1-x0))
+    member_length = bridge.field.L
+    xtol=1e-9*max(1.0,abs(x0),abs(x1),member_length)
     if not np.allclose((field.x_start,field.x_end),(x0,x1),rtol=0,atol=xtol):
         raise ValueError("CUF checkpoint longitudinal extent differs from CSF model")
     if fem.x0 is not None and fem.x1 is not None:
@@ -780,7 +781,7 @@ def run(args):
             "fem_recorded_model_path":fem.model_path,
             "fem_recorded_units":fem.units,
             "cuf_compiled_field_format":field.metadata.get("format_version","unrecorded")},
-        "physical_domain":{"x0":x0,"x1":x1,"domain_count":len(labels),
+        "physical_domain":{"x0":x0,"x1":x1,"member_length":member_length,"domain_count":len(labels),
                            "csf_domain_names":labels,
                            "cuf_geometry_validation":geometry_status},
         "outputs":{},"results":{},
@@ -820,8 +821,8 @@ def run(args):
         result["csf_unique_domain_checks"]=nc
         result["interface_or_unlabelled_nodes"]=int(np.count_nonzero(data["region"]<0))
         data.update(x0=x0,x1=x1,bins=args.bins)
-        csv_path,npz_path=write_samples(outdir,kind,data,ucuf,ufem,labels,x0,x1)
-        bins=write_grouped_tables(outdir,kind,data,ucuf,ufem,labels,x0,x1,args.bins)
+        csv_path,npz_path=write_samples(outdir,kind,data,ucuf,ufem,labels,x0,x1,member_length)
+        bins=write_grouped_tables(outdir,kind,data,ucuf,ufem,labels,x0,x1,args.bins,member_length)
         if kind=="nodes":
             tip=np.flatnonzero(np.abs(xyz[:,0]-x1)<=xtol)
             if len(tip):
@@ -842,7 +843,7 @@ def run(args):
               f"relative L2={result['vector']['relative_l2_percent']}%",flush=True)
     if not args.no_profiles:
         report['longitudinal_profiles']=export_nodal_profiles(
-            fem,field,x0,x1,outdir,
+            fem,field,x0,x1,outdir,member_length,
             requested_ids=args.profile_node,
             requested_yz=args.profile_start_yz,
             cuf_nodes=nodal_cuf,

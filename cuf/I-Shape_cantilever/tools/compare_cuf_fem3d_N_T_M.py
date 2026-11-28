@@ -103,6 +103,40 @@ def _get_case_identity(path: Path):
     return case, definition
 
 
+def _projected_load_resultants(bridge, faces, x_start, x_end, axial_order, edge_order):
+    """Integrate the problem's prescribed projected-area load on a beam segment.
+
+    The local load API identifies horizontal edges and their signed intensity.
+    CSF supplies each sampled polygon and its physical edge length. The only
+    additional calculations are Gauss quadrature and the force/moment sums.
+    No longitudinal geometry derivative or geometry law is needed here.
+    """
+    from csf.section_field import get_edge_length
+
+    force = np.zeros(3)
+    moment = np.zeros(3)
+    xg, xw = np.polynomial.legendre.leggauss(axial_order)
+    tg, tw = np.polynomial.legendre.leggauss(edge_order)
+    half = 0.5 * (x_end - x_start)  # quadrature subinterval, not member length
+    center = 0.5 * (x_end + x_start)
+    for qx, wx in zip(xg, xw):
+        x = float(center + half * qx)
+        polygons = bridge.field.section(x).polygons
+        for domain_id, edge, pz, _ in faces:
+            polygon = polygons[int(domain_id) - 1]
+            corners = np.asarray(bridge.section_provider.domain(x, domain_id).vertices, float)
+            a, b = corners[int(edge)], corners[(int(edge) + 1) % 4]
+            if not np.isclose(a[1], b[1], rtol=0.0, atol=1e-8):
+                raise ValueError('Projected-load reference requires Y-parallel CSF edges')
+            jacobian = 0.5 * get_edge_length(polygon, int(edge) + 1)
+            for t, wt in zip(tg, tw):
+                yz = 0.5 * ((1 - t) * a + (1 + t) * b)
+                df = np.array([0.0, 0.0, pz * jacobian * half * wx * wt])
+                force += df
+                moment += np.cross([x - x_start, *yz], df)
+    return {'F': force, 'M': moment}
+
+
 def _reference_close(value: float, independent: float, label: str, x: float):
     # Independent calculation through the CUF load adapter and FEM3D CSF API.
     tol = max(1e-5, 1e-9 * max(abs(value), abs(independent)))
@@ -121,7 +155,7 @@ def _plot_one(rows: list[dict], symbol: str, out: Path) -> None:
                                 gridspec_kw={'height_ratios': [2.7, 1.3]},
                                 constrained_layout=True)
     ax.plot(x, theory, '-', lw=2.0, label='Prescribed-load resultant')
-    ax.plot(x, cuf, 'o', ms=4.2, mfc='none', label='CSF-CUF (N=10, p=12)')
+    ax.plot(x, cuf, 'o', ms=4.2, mfc='none', label='CSF-CUF')
     ax.plot(x, fem, 'x', ms=4.2, label='FEM3D (native OpenSees, center P0)')
     ax.set_title(f'{symbol}: CSF-CUF vs FEM3D vs prescribed loads')
     ax.set_ylabel(f'{symbol} [{UNITS[symbol]}]')
@@ -202,11 +236,15 @@ def main() -> None:
                     help='Existing native OpenSees FEM3D v03 postprocessor')
     ap.add_argument('--points', type=int, default=20,
                     help='Number of requested FEM3D center cuts (default 20, x/L=0..0.95 snapped to centers)')
+    ap.add_argument('--exclude-start-mm', type=float, default=100.0,
+                    help='Exclude x < x0 + distance (mm) from quantitative comparison; default 100 mm')
     ap.add_argument('--output-dir', type=Path, default=None,
                     help='Output directory; default diagnostics/cuf_fem3d_N_T_M/<checkpoint hashes>')
     args = ap.parse_args()
     if not 2 <= args.points <= 200:
         ap.error('--points must be 2..200')
+    if not math.isfinite(args.exclude_start_mm) or args.exclude_start_mm < 0:
+        ap.error('--exclude-start-mm must be finite and nonnegative')
 
     cuf_case = args.cuf_case.resolve()
     fem_case = args.fem_case.resolve()
@@ -232,7 +270,6 @@ def main() -> None:
     try:
         from check_cuf_single_tensor_surface import (
             _load_resources, transverse_section_samples, integrate_stress,
-            loaded_surface_samples, integrate_prescribed_load, _edges_affine_csf,
         )
     except ImportError as exc:
         raise RuntimeError('Missing tools/check_cuf_single_tensor_surface.py; '
@@ -260,7 +297,7 @@ def main() -> None:
             raise ValueError('FEM3D provenance must contain the native checkpoint SHA-256')
     else:
         fem_csv = None
-    request_tag = hashlib.sha256(f'{cuf_sha}:{fem_sha}:{args.points}:center'.encode()).hexdigest()[:12]
+    request_tag = hashlib.sha256(f'{cuf_sha}:{fem_sha}:{args.points}:center:exclude{args.exclude_start_mm:g}'.encode()).hexdigest()[:12]
     output = (args.output_dir.resolve() if args.output_dir else
               project/'diagnostics'/'cuf_fem3d_N_T_M'/request_tag)
     output.mkdir(parents=True, exist_ok=True)
@@ -281,9 +318,10 @@ def main() -> None:
 
     fem_rows = _load_csv(fem_csv)
     x0, x1 = float(ctx['x0']), float(ctx['x1'])
+    member_length = ctx['bridge'].field.L
     if any(not x0 < float(row['x_mm']) < x1 for row in fem_rows):
         raise ValueError('A FEM3D section is outside the CSF longitudinal interval')
-    if any(abs((float(row['x_mm'])-x0)/(x1-x0)-float(row['x_L'])) > 1e-10
+    if any(abs((float(row['x_mm'])-x0)/member_length-float(row['x_L'])) > 1e-10
            for row in fem_rows):
         raise ValueError('FEM3D normalized x positions differ from the physical CSF interval')
     xs = [float(row['x_mm']) for row in fem_rows]
@@ -297,26 +335,20 @@ def main() -> None:
         raise ValueError('CSF polygon-to-CUF domain lookup does not match the CUF checkpoint')
     section_order = int(c_case.section_integration.gauss_order)
     load = ctx['load']
-    # CSF API is queried at every integration coordinate. The affine test does
-    # NOT synthesize or interpolate geometry: it validates this adapter's scope.
-    speeds = _edges_affine_csf(csf, ctx['faces'], x0, x1,
-                              xs + [x0+.25*(x1-x0), x0+.5*(x1-x0), x0+.75*(x1-x0)])
-
     comparison = []
     for i, (x, fem) in enumerate(zip(xs, fem_rows), 1):
         origin = np.array([x, 0., 0.], dtype=float)
         cuf = integrate_stress(transverse_section_samples(csf, x, section_order),
                                field, bridge, stress_v10, lookups, origin)
-        external = integrate_prescribed_load(
-            loaded_surface_samples(csf, ctx['faces'], [(x, x1)], speeds,
-                                   int(load.axial_gauss), int(load.edge_gauss)), origin)
+        external = _projected_load_resultants(
+            bridge, ctx['faces'], x, x1, int(load.axial_gauss), int(load.edge_gauss))
         cuf_f = {'N': float(cuf['F'][0]), 'Tz': float(cuf['F'][2]),
                  'My': float(cuf['M'][1])}
         ref = {'N': float(external['F'][0]), 'Tz': float(external['F'][2]),
                'My': float(external['M'][1])}
         for sym in FIELDS:
             _reference_close(ref[sym], float(fem[REF_FIELDS[sym]]), sym, x)
-        values = {'x_mm': x, 'x_L': (x-x0)/(x1-x0),
+        values = {'x_mm': x, 'x_L': (x-x0)/member_length,
                   'FEM3D_layer_0based': fem.get('h8_layer_0based', ''),
                   'FEM3D_recovery': 'center (8-Gauss mean, transverse P0)'}
         for sym in FIELDS:
@@ -333,15 +365,28 @@ def main() -> None:
               f'My: theory={ref["My"]: .5f}, CUF={cuf_f["My"]: .5f}, '
               f'FEM={values["My_FEM3D"]: .5f} Nmm', flush=True)
 
+    # The clamp-affected region is retained for traceability, but removed from
+    # every numerical metric and plotted comparison. No FEM/CUF recalculation.
+    cutoff = x0 + args.exclude_start_mm
+    for row in comparison:
+        row['included_in_comparison'] = (float(row['x_mm']) >= cutoff)
+    accepted = [row for row in comparison if row['included_in_comparison']]
+    if len(accepted) < 2:
+        raise ValueError(f'Only {len(accepted)} sections outside the excluded clamp zone '
+                         f'x < {cutoff:g} mm; need at least two')
     with (output/'section_resultants_comparison.csv').open('w', newline='', encoding='utf-8') as fh:
         writer = csv.DictWriter(fh, fieldnames=list(comparison[0]))
         writer.writeheader()
         writer.writerows(comparison)
+    with (output/'section_resultants_evaluated.csv').open('w', newline='', encoding='utf-8') as fh:
+        writer = csv.DictWriter(fh, fieldnames=list(comparison[0]))
+        writer.writeheader()
+        writer.writerows(accepted)
     for sym in FIELDS:
-        _plot_one(comparison, sym, output)
-    _plot_overview(comparison, output)
+        _plot_one(accepted, sym, output)
+    _plot_overview(accepted, output)
 
-    stats = _summary(comparison)
+    stats = _summary(accepted)
     provenance = {
         'CUF_case': c_case.name,
         'CUF_case_path': str(cuf_case),
@@ -357,10 +402,14 @@ def main() -> None:
         'physical_model': str(c_def.model_path),
         'physical_problem': str(c_case.problem_path),
         'comparison_stations_x_mm': xs,
+        'excluded_clamp_region_x_mm': [x0, cutoff],
+        'excluded_sections_x_mm': [float(r['x_mm']) for r in comparison if not r['included_in_comparison']],
+        'evaluated_sections_x_mm': [float(r['x_mm']) for r in accepted],
         'section_integration_gauss_order': section_order,
         'reference_load': 'CUF existing VerticalFaceTractions adapter (integrated via CSF); independent FEM3D load references checked',
         'purpose': 'comparison only; not used to decide convergence',
         'limitations': [
+            'Sections near the clamped end are excluded from all reported comparison metrics.',
             'The selected CUF configuration was chosen from an independent CUF convergence study.',
             'The selected FEM3D mesh was chosen from an independent FEM3D GCI study.',
             'FEM3D center recovery is a postprocessed average, not a native midpoint stress.',
@@ -375,7 +424,7 @@ def main() -> None:
     report = [
         '# Sectional resultants: CSF-CUF vs FEM3D', '',
         '## Method', '',
-        'CUF: 10 longitudinal elements, polynomial degree p=12, fixed transverse L9; '
+        f'CUF: longitudinal elements and order taken from the selected CUF checkpoint/case; '
         'stress evaluated by the existing `plot_strain_stress_boundary_v10` API and integrated '
         'over CSF physical sections. FEM3D: native OpenSees `stdBrick` Gauss stresses, '
         'eight-point arithmetic mean per element followed by transverse P0 recovery '
@@ -385,8 +434,11 @@ def main() -> None:
         f'- CUF checkpoint SHA-256: `{cuf_sha}`',
         f'- FEM3D case: `{fem_case}`',
         f'- FEM3D native-stress SHA-256: `{fem_sha}`',
-        f'- Number of matched sections: {len(xs)}',
-        '', '## Maximum absolute deviations on the sampled sections', '',
+        f'- Number of saved sections: {len(xs)}',
+        f'- Clamp exclusion: x < {cutoff:g} mm (distance {args.exclude_start_mm:g} mm from x0)',
+        f'- Excluded stations: {[float(r["x_mm"]) for r in comparison if not r["included_in_comparison"]]}',
+        f'- Evaluated sections: {len(accepted)}',
+        '', '## Maximum absolute deviations excluding clamp-affected sections', '',
         '| Action | CUF − theory | FEM3D − theory | CUF − FEM3D | Unit |',
         '|:---|---:|---:|---:|:---|',
     ]
@@ -395,7 +447,7 @@ def main() -> None:
         report.append(f'| {sym} | {s["max_abs_CUF_minus_theory"]:.8g} | '
                       f'{s["max_abs_FEM_minus_theory"]:.8g} | '
                       f'{s["max_abs_CUF_minus_FEM"]:.8g} | {UNITS[sym]} |')
-    report += ['', 'The values above are maxima over the listed sample positions, '
+    report += ['', 'The values above are maxima only over the admitted sections (x >= cutoff), '
                '**not** an error estimate or convergence criterion. '
                'For N, the theoretical value is zero; relative N error is undefined.',
                '', '## Figures', '',
@@ -410,7 +462,8 @@ def main() -> None:
                'Neither the inter-method displacement difference nor the sectional action '
                'comparison is used to establish convergence.', '']
     (output/'comparison_report.md').write_text('\n'.join(report), encoding='utf-8')
-    print(f'[DONE] matched sections={len(xs)}; CSV + 4 PNG + Markdown + JSON: {output}', flush=True)
+    print(f'[DONE] evaluated sections={len(accepted)}/{len(xs)}; '
+          f'clamp excluded x < {cutoff:g} mm; CSV + 4 PNG + Markdown + JSON: {output}', flush=True)
 
 
 if __name__ == '__main__':

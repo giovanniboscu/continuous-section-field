@@ -47,6 +47,8 @@ For `center`, the corresponding average uses all eight native values. This filte
 
 The CSF–CUF `SectionalGeometryProvider.quadrature_data()` API is called at each actual evaluation position for each material domain. It provides physical sectional coordinates \((y_q,z_q)\), the integration weights \(w_q\), and constitutive metadata. **Only its section positions and area weights are used**; the material matrix is deliberately unused because the stresses are native OpenSees results. No sectional polygons, Jacobians, or material laws are rebuilt from a YAML file or independently interpolated.
 
+The separately reported `csf_area_mm2` is obtained directly from `field.section_area_by_weight(x)["total_area_geometric"]`. It is the unweighted physical section area supplied by CSF and is not reconstructed by summing the sectional integration weights. The weights remain the physical area measures used to integrate the recovered stresses.
+
 The existing FEM3D H8 evaluator from `plot_strain_stress_boundary_v10` identifies which saved FEM element contains each physical CSF quadrature point. Its returned displacement-derived strain is **discarded**, and its Jacobian is not used for sectional quadrature. The stored `element_region` must agree with the CSF domain; mismatches are errors rather than being silently smoothed.
 
 The recovered sectional actions use the cross-sectional normal \(+\mathbf e_x\):
@@ -69,17 +71,18 @@ Run from `cuf/I-Shape_cantilever` after installing the `tools/` script:
 
 ```bash
 python tools/plot_fem3d_N_T_M_from_npz.py \
-  --case cases/convergence_h_v02/step_008.yaml \
-  --fem-npz fem3d/native_stress_reference/solution.npz
+  --case cases/convergence_p_v02/step_003.yaml \
+  --fem-npz fem3d/solution_NTM_80.npz
 ```
 
-For the element-midpoint diagnostic:
+For the element-midpoint recovery adopted in the final benchmark:
 
 ```bash
 python tools/plot_fem3d_N_T_M_from_npz.py \
-  --case cases/convergence_h_v02/step_008.yaml \
-  --fem-npz fem3d/native_stress_reference/solution.npz \
-  --sampling center
+  --case cases/convergence_p_v02/step_003.yaml \
+  --fem-npz fem3d/solution_NTM_80.npz \
+  --sampling center \
+  --points 20
 ```
 
 For all 160 longitudinal native Gauss planes, instead use `--sampling all-gauss`; this is more expensive and helps identify plane-to-plane changes or alternating shear recovery.
@@ -100,4 +103,6 @@ Files:
 - `support_balance.json`: nodal force and moment closure from the saved OpenSees reaction data.
 - `provenance.json`: sampling, source checkpoint digest, source APIs, and method limitations.
 
-No FEM3D re-solve or CUF computation is performed by this script. **The real numerical N/Tz/My resultants cannot be reported until the new script is run on the actual `solution.npz`.**
+No FEM3D re-solve or CUF computation is performed by this script. The numerical N/Tz/My resultants are available in the generated `section_resultants.csv` file.
+
+The final comparison uses `center`, not `gauss` or `all-gauss`. The FEM3D case identifies the common physical problem; its CUF-specific discretization is not the H8 mesh specification. See the [complete workflow](CSF_CUF_FEM3D_Full_Reproducibility_Workflow_EN_v02.md) for mesh selection and checkpoint creation.
