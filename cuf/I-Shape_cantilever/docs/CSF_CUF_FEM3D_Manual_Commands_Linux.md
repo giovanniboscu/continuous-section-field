@@ -19,11 +19,11 @@ cd ~/continuous-section-field
 For a new environment, create `.venv` with Python 3.12. Skip creation if the intended Python 3.12 environment already exists. Check the interpreter and timing utility first:
 
 ```bash
-python3.12 --version && /usr/bin/time --version
+python3 --version && /usr/bin/time --version
 ```
 
 ```bash
-python3.12 -m venv .venv
+python3 -m venv .venv
 ```
 
 ```bash
