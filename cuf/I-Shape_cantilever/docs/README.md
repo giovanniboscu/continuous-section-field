@@ -1,3 +1,5 @@
+# **DRAFT** 
+
 # CSF–CUF / FEM3D: reproducibility documentation
 
 This directory contains the **seven-stage reproducibility documentation** for the I-shaped cantilever benchmark. Install and activate the environment from the repository root first; run analysis commands from `cuf/I-Shape_cantilever`, not from `docs/`. The scenario requires the complete repository, including the CSF source and package installation files.
