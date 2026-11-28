@@ -648,4 +648,3 @@ This document is based on inspection of the supplied Python source headed `CSF/C
 | `capture_native_stdbrick_stresses()` | Reads the native integration-point stress results. |
 | `main()` | Defines the command-line interface. |
 
-The description is derived from source-code inspection, not from an execution or independent numerical validation of the driver.
