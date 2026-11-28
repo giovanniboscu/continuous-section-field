@@ -1,4 +1,9 @@
-# Version: CSF-CUF plot_strain_stress_boundary v14.6.1 OpenSees NPZ compatibility - 2026-11-20
+# Version: CSF-CUF plot_strain_stress_boundary v14.6.2 OpenSees native NPZ compatibility - 2026-11-28
+# v14.6.2: Read native gauss_stress from the CSF-driven stdBrick exporter.
+#          Map integration points using the discrete H8 geometry and the
+#          declared OpenSees ordering; permute components without stress recovery.
+#          Audit materials at the exported material sampling centroids.
+#          Existing standard NPZ, legacy displacement-only and H20 paths retained.
 # v14.6.1: Accept the CSF-driven OpenSees H8 exporter NPZ without an unused
 #          legacy amplitude field; reject mesh-only NPZ before field recovery.
 #          All existing output schemas, plots, sampling, and FEM laws unchanged.
@@ -597,6 +602,9 @@ class FEM3DH8:
         path = Path(path).expanduser().resolve()
         with np.load(path, allow_pickle=False) as data:
             keys = set(data.files)
+            self.material_sampling_points = None
+            if "element_geometric_centroid" in keys:
+                self.material_sampling_points = np.asarray(data["element_geometric_centroid"], dtype=float)
 
             standard_required = {
                 "format", "coordinate_system", "element_type", "version",
@@ -688,6 +696,27 @@ class FEM3DH8:
                 for name in material_keys:
                     setattr(self, name, np.asarray(data[name], dtype=float) if name in keys else None)
                 self.native_stresses = self.gauss_coordinates = self.gauss_natural = None
+                # Current CSF-driven stdBrick export: native stresses are stored
+                # in OpenSees order; physical Gauss coordinates are not stored.
+                # Use the declared native order and the existing H8 shape map.
+                native_keys = {"gauss_stress", "gauss_stress_component_order",
+                               "gauss_stress_point_order"}
+                if native_keys & keys:
+                    if not native_keys.issubset(keys):
+                        raise ValueError("Incomplete CSF-driven native Gauss stress metadata")
+                    if list(data["gauss_stress_component_order"]) != ["xx", "yy", "zz", "xy", "yz", "xz"]:
+                        raise ValueError("Unexpected CSF-driven OpenSees stress component order")
+                    if str(np.asarray(data["gauss_stress_point_order"]).item()) != (
+                            "OpenSees stdBrick native: r(-,+) outer, s(-,+) middle, t(-,+) inner"):
+                        raise ValueError("Unexpected CSF-driven OpenSees Gauss point order")
+                    raw = np.asarray(data["gauss_stress"], dtype=float)
+                    if raw.shape != (len(conn), 8, 6) or not np.isfinite(raw).all():
+                        raise ValueError("Native OpenSees stress data must be finite (elements,8,6)")
+                    self.native_stresses = raw[:, :, [0, 1, 2, 4, 5, 3]]
+                    a = 1 / np.sqrt(3.)
+                    self.gauss_natural = np.asarray([(r,s,t) for r in (-a,a) for s in (-a,a) for t in (-a,a)])
+                    if "element_tag" in keys:
+                        self.ids = np.asarray(data["element_tag"])
 
                 x0 = float(np.asarray(data["x0"]).reshape(-1)[0])
                 x1 = float(np.asarray(data["x1"]).reshape(-1)[0])
@@ -723,6 +752,16 @@ class FEM3DH8:
             if not np.allclose(self.element_E / (2 * (1 + self.element_nu)), self.element_G, rtol=1e-9):
                 raise ValueError("FEM material E/G/nu metadata are inconsistent")
         self.coords, self.disp = coords[conn], disp[conn]
+        if self.material_sampling_points is not None:
+            p = self.material_sampling_points
+            scale = max(1., float(np.abs(coords).max()))
+            if (p.shape != (len(conn), 3) or not np.isfinite(p).all()
+                    or np.any(p < self.coords.min(axis=1) - 1e-9*scale)
+                    or np.any(p > self.coords.max(axis=1) + 1e-9*scale)):
+                raise ValueError("Invalid saved H8 material sampling centroids")
+        if self.native_stresses is not None and self.gauss_coordinates is None:
+            gauss_shape = np.asarray([self.shape(q)[0] for q in self.gauss_natural])
+            self.gauss_coordinates = np.einsum("gi,eij->egj", gauss_shape, self.coords, optimize=True)
         if self.native_stresses is not None:
             if self.native_stresses.shape != (len(conn), 8, 6) or not np.isfinite(self.native_stresses).all():
                 raise ValueError("Native OpenSees stress data must be finite (elements,8,6)")
@@ -1087,14 +1126,18 @@ def load_fem3d(path):
 
 
 def check_material_consistency(fem, csf_yaml, output_dir, source):
-    """Compare constitutive laws at H8 centroids, not at boundary samples.
+    """Compare constitutive laws at the exported material sampling points.
 
     This checks the supplied CSF model, not the unknown CUF assembly material.
     Spatial variation inside an element is deliberately excluded from this test.
     """
     from csf.cuf.csf_bridge import CSFCUFModelBridge
     from matplotlib.path import Path as PolygonPath
-    report = dict(stress_source=source, location="H8 centroids", rtol=1e-8,
+    sampling_points = getattr(fem, "material_sampling_points", None)
+    location = "exported H8 volume centroids" if sampling_points is not None else "arithmetic mean of element nodes (legacy convention)"
+    if sampling_points is None:
+        sampling_points = fem.coords.mean(axis=1)
+    report = dict(stress_source=source, location=location, rtol=1e-8,
                   limitation="CSF input is not evidence of CUF assembly material")
     if fem.element_E is None:
         report.update(status="unavailable", reason="FEM element material metadata absent")
@@ -1102,7 +1145,7 @@ def check_material_consistency(fem, csf_yaml, output_dir, source):
         bridge = CSFCUFModelBridge.from_yaml(csf_yaml)
         mismatch, unchecked = [], []
         sections = {}
-        for i, (x, y, z) in enumerate(fem.coords.mean(axis=1)):
+        for i, (x, y, z) in enumerate(sampling_points):
             if x not in sections:
                 section = bridge.field.section(float(x))
                 sections[x] = [PolygonPath([(v.x, v.y) for v in p.vertices]) for p in section.polygons]
@@ -3570,7 +3613,7 @@ def checkpoint_output_name(path: Path) -> str:
 def main():
     args = build_parser().parse_args()
     _validate_transverse_perimeter_arguments(args)
-    print(f"[visualizer] v14.6.1 + H20 overlay + OpenSees NPZ: {Path(__file__).resolve()}", flush=True)
+    print(f"[visualizer] v14.6.2 + H20 overlay + OpenSees native NPZ: {Path(__file__).resolve()}", flush=True)
     if args.max_vertices_per_plot < 1 or args.dpi < 1 or args.points < 2:
         raise ValueError("--points must be >=2 and --dpi / --max-vertices-per-plot >=1")
     if args.inward_offset is not None and (not math.isfinite(args.inward_offset) or args.inward_offset <= 0):
@@ -3582,13 +3625,14 @@ def main():
         run_transverse_mode(args, checkpoints, args.output_dir.expanduser().resolve())
         return
     fem = load_fem3d(args.fem3d) if args.fem3d is not None else None
-    if fem is not None:
-        check_material_consistency(fem, args.csf_yaml, args.output_dir,
-                                   "csf" if args.fem_stress_from_csf else
-                                   "element" if fem.element_E is not None else "none")
     mode = args.stress_mode
     if mode == "auto":
         mode = "both" if fem is not None and fem.native_stresses is not None else "boundary"
+    if fem is not None:
+        check_material_consistency(fem, args.csf_yaml, args.output_dir,
+                                   "native_gauss" if mode == "gauss" else
+                                   "csf" if args.fem_stress_from_csf else
+                                   "element" if fem.element_E is not None else "none")
     if mode in ("gauss", "both") and (fem is None or fem.native_stresses is None):
         raise ValueError(f"--stress-mode {mode} requires --fem3d with native Gauss stresses (rerun updated stdBrick FEM solver)")
     if mode == "gauss" and (args.fem_stress_from_csf or args.fem_stress_from_element or args.inward_offset is not None):
