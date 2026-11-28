@@ -14,15 +14,11 @@ reported as an independent verification that the asymptotic regime has been reac
 
 Let the beam occupy the interval $`x\in[x_0,x_1]`$, with length $`L=x_1-x_0`$. In each study, select and hold fixed the transverse H8 mesh parameters
 
-
-
 $$
-w(h_x)=u_z^{\mathrm{FEM3D}}(P;h_x,N_{u}^{\ast},N_{v}^{\ast}).
+N_u=N_{u}^{\ast},\qquad N_v=N_{v}^{\ast}.
 $$
 
-
-
-The values $`N_u^*`$, $`N_v^*`$ are **user inputs**, not constants in the source code. The only refined parameter is the number of *uniform longitudinal* H8 divisions, $`N_x`$, and the corresponding longitudinal mesh size is
+The values $`N_{u}^{\ast}`$, $`N_{v}^{\ast}`$ are **user inputs**, not constants in the source code. The only refined parameter is the number of *uniform longitudinal* H8 divisions, $`N_x`$, and the corresponding longitudinal mesh size is
 
 $$
 h_x=\frac{L}{N_x}.
@@ -33,7 +29,7 @@ The physical CSF geometry, regions, constitutive laws, load and boundary conditi
 At one fixed *physical* point $`P=(x_P,y_P,z_P)`$, belonging to **every** mesh, define the monitored quantity
 
 $$
-w(h_x)=u_z^{\mathrm{FEM3D}}(P;h_x,N_u^*,N_v^*).
+w(h_x)=u_z^{\mathrm{FEM3D}}(P;h_x,N_{u}^{\ast},N_{v}^{\ast}).
 $$
 
 If $`P`$ is a mesh node, the stored displacement is used directly. Otherwise, the displacement is evaluated with the ordinary H8 isoparametric functions on the stored FEM mesh:
