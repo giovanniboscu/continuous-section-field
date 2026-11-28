@@ -199,19 +199,16 @@ if ($LASTEXITCODE -ne 0) { throw 'FEM3D study did not complete successfully; rea
 
 ## 6. Inspect the new GCI selection
 
-With the sequential execution above, the newest numbered directory is the run just printed. Confirm that its path agrees with the console output.
+Use the dedicated `tools/inspect_fem3d_gci.py` script to display the selection recorded in the newest numbered GCI run directory and check it against the reference benchmark mesh. Confirm that the reported run directory agrees with the console output from step 5.
 
 ```powershell
-$run = Get-ChildItem .\fem3d\convergence_gci -Directory -Filter 'run_*' | Sort-Object Name -Descending | Select-Object -First 1
-if ($null -eq $run) { throw 'No GCI run directory found.' }
-$run.FullName
-$gci = Get-Content (Join-Path $run.FullName 'convergence_result.json') -Raw | ConvertFrom-Json
-$gci | Select-Object status, selected_mesh, selected_step, selected_gci_pct, selected_npz, asymptotic_regime_status
-if ($gci.method -ne 'gci' -or $gci.gci_selection_criterion_met -ne $true) { throw 'No eligible GCI selection.' }
-if (($gci.selected_mesh_divisions -join ',') -ne '80,6,6') { throw 'Selection differs from the reference benchmark; investigate before proceeding.' }
+python .\tools\inspect_fem3d_gci.py --expected-mesh 80 6 6
+if ($LASTEXITCODE -ne 0) { throw 'GCI selection inspection failed; investigate before proceeding.' }
 ```
 
-Expected: **80 × 6 × 6**, step 4, GCI approximately **0.47775504%**, triplet (40,60,80). The regime remains `not_assessed`; selection does not certify transverse or stress-field convergence. Preserve the run's reports and selected checkpoint.
+The script reads the existing GCI report, checks that an eligible GCI selection was recorded, and verifies the selected mesh against the supplied expected mesh. It does not recompute the GCI, rerun OpenSees, or modify the saved results.
+
+Expected: **80 × 6 × 6**, step 4, GCI approximately **0.47775504%**, triplet (40,60,80). The GCI value is displayed for inspection, not independently verified by this script. The regime remains `not_assessed`; selection does not certify transverse or stress-field convergence. Preserve the run's reports and selected checkpoint.
 
 ## 7. Solve and time the final FEM3D case
 
