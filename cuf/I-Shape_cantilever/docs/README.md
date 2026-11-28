@@ -2,7 +2,13 @@
 
 This directory contains the **seven-stage reproducibility documentation** for the I-shaped cantilever benchmark. Install and activate the environment from the repository root first; run analysis commands from `cuf/I-Shape_cantilever`, not from `docs/`. The scenario requires the complete repository, including the CSF source and package installation files.
 
-**[Manual PowerShell command sequence](CSF_CUF_FEM3D_Manual_Commands_PowerShell.md)** - the Windows procedure, including environment preparation, preservation of existing results, timing, convergence checks and both final comparisons. Execute the blocks individually, from start to finish.
+### Manual benchmark reproduction
+
+Choose the command sequence appropriate for your operating system:
+
+- **[Windows (PowerShell)](CSF_CUF_FEM3D_Manual_Commands_PowerShell.md)** - complete step-by-step reproduction procedure for Windows.
+
+- **[Linux (Bash)](CSF_CUF_FEM3D_Manual_Commands_Linux.md)** - equivalent step-by-step reproduction procedure for Linux.
 
 ## Documentation index
 
