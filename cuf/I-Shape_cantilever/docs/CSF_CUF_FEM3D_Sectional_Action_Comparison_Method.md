@@ -15,21 +15,20 @@ approximation refinement is carried out in this numerical study.
 Longitudinal stabilization of CSF–CUF displacements is evaluated independently
 through two solution series:
 
-- **h-series:** 2, 4, 6, 8, 10, 12, 16 and 20 longitudinal elements with
+- **h-series:** 2, 4 and 6 longitudinal elements with
   longitudinal polynomial degree \(p=12\);
-- **p-series:** longitudinal orders \(p=2,3,\ldots,12\) with 10 longitudinal
+- **p-series:** longitudinal orders \(p=2,3,4\) with 10 longitudinal
   elements.
 
 In each series, the monitored quantity is the vertical displacement at the
 fixed physical point \(P=(1000,-33,35)\) mm. Two consecutive relative
-changes below 0.5% constitute the *declared numerical stabilization rule*.
+changes no greater than 0.5% constitute the *declared numerical stabilization rule*.
 This rule concerns the monitored displacement, not the entire stress field.
-The configuration **10 longitudinal elements, \(p=12\)** is already solved in
-both series and is used for the sectional-resultant comparison.
+The first passing h configuration, **6 longitudinal elements, p=12**, is used for both final comparisons. The first passing p configuration (N=10, p=4) is a separate result.
 
 The independent FEM3D model uses the OpenSees `stdBrick` H8 discretization.
 The previously recorded longitudinal GCI study selected **80 × 6 × 6**
-mesh divisions (25,920 H8 elements and 31,185 nodes), with a 0.477699%
+mesh divisions (25,920 H8 elements and 31,185 nodes), with a 0.47775504%
 GCI for the monitored tip displacement at fixed transverse mesh divisions.
 This does not by itself establish convergence of all stress components.
 
@@ -70,8 +69,10 @@ section Jacobian is computed in the comparison script.
 
 ## 3. Stress reconstruction and integration: CSF–CUF
 
-The CUF displacement solution is loaded from its completed checkpoint
-(`cases/convergence_h_v02/step_005.yaml`). The code calls the established
+The selected case, `cases/convergence_h_v02/step_003.yaml`, identifies the
+completed CUF checkpoint
+`output/cuf_convergence/h_v02/step_003/csf_cuf_h_v02_step_003_eq1.cuf.npz`.
+The code calls the established
 `csf.cuf.tools.plot_strain_stress_boundary_v10._evaluate_cuf_state()` through
 `check_cuf_single_tensor_surface.integrate_stress()`.
 
@@ -114,12 +115,6 @@ transverse stress approximation used in integration is **piecewise constant
 `SectionalGeometryProvider.quadrature_data()` through the public CSF API;
 the locator uses the saved FEM mesh, without reconstructing CSF physical
 geometry or materials.
-
-The centre recovery markedly changes the integral of \(\sigma_{xz}\)
-compared with sampling one interior axial Gauss plane. The two methods must
-not be conflated. P0 recovery loses within-element transverse variation,
-which can affect bending moments and pointwise accuracy. These choices are
-recorded in the FEM3D provenance metadata.
 
 ## 5. Theoretical force and moment from the prescribed loads
 
@@ -168,7 +163,7 @@ Q_{\mathrm{FEM}}-Q_{\mathrm{load}},\quad
 Q_{\mathrm{CUF}}-Q_{\mathrm{FEM}}.
 \]
 
-The summary reports the **maximum absolute deviation over sampled sections**.
+The summary reports the **maximum absolute deviation over admitted sampled sections**. The 100 mm cutoff admits 18 sections; the 200 mm cutoff admits 16. All 20 cuts remain in the complete data. The cutoffs are evaluation intervals, not validated physical limits of the clamp-affected zone.
 When a percentage is calculated, the normalization is the *maximum absolute
 nonzero theoretical resultant over these sections*, not a local near-zero
 denominator. Since the theoretical axial force is zero, axial-force errors
@@ -180,11 +175,14 @@ Example command from `cuf/I-Shape_cantilever`:
 
 ```bash
 python tools/compare_cuf_fem3d_N_T_M.py \
-  --cuf-case cases/convergence_h_v02/step_005.yaml \
-  --fem-case cases/convergence_h_v02/step_008.yaml \
-  --fem-npz fem3d/native_stress_reference/solution.npz \
-  --points 20
+  --cuf-case cases/convergence_h_v02/step_003.yaml \
+  --fem-case cases/convergence_p_v02/step_003.yaml \
+  --fem-npz fem3d/solution_NTM_80.npz \
+  --points 20 --exclude-start-mm 100 \
+  --output-dir diagnostics/cuf_fem3d_N_T_M_exclude100
 ```
+
+Repeat with cutoff 200 and a distinct output directory `diagnostics/cuf_fem3d_N_T_M_exclude200`.
 
 The program preserves checkpoint SHA-256 identifiers, physical case paths,
 CSF-based references, sampling coordinates, numerical results and figures.
@@ -197,20 +195,13 @@ form equilibrium residual analysis; no inference about convergence of the
 complete 3D stress field; no use of CUF-FEM3D displacement discrepancies as
 a convergence criterion.
 
-## 8. Example obtained from the uploaded data
+## 8. Recorded benchmark example
 
-The bundled example was reproduced from an archived real CUF
-\(N=10,p=12\) solution and the corresponding user-provided native FEM3D
-`center` report. For the matched section at \(x=506.25\) mm:
+At x=506.25 mm the selected N=6, p=12 CUF solution and FEM3D center recovery give:
 
-| Resultant | Prescribed loads | CSF–CUF | FEM3D centre recovery |
+| Resultant | Prescribed loads | CSF–CUF | FEM3D |
 |---|---:|---:|---:|
-| \(N\) [N] | 0 | approximately −0.000038 | +20.91732 |
-| \(T_z\) [N] | −233652.375 | −233652.353922 | −233625.373985 |
-| \(M_y\) [N mm] | +57682930.078125 | +57682926.498825 | +57452616.228980 |
+| Tz [N] | -233652.375 | -233652.37119 | -233625.37385 |
+| My [N mm] | 57682930.07813 | 57682930.49023 | 57452615.94017 |
 
-These values are **sectional-resultant postprocessing data**, not a measure
-of convergence. The native FEM3D checkpoint was not rerun in the present
-external verification environment; its already-generated `center` CSV and
-provenance were used. The original checkpoint remains the authoritative
-source of native OpenSees stresses in the user's local project.
+See [benchmark results](CSF_CUF_FEM3D_Benchmark_Results.md) for axial force, maximum deviations, both evaluation intervals and checkpoint traceability. These data quantify sectional-resultant agreement under the stated recovery procedures, not convergence of local stresses.

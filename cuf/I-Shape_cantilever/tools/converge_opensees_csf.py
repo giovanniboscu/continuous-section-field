@@ -213,7 +213,7 @@ def fem_displacement_at_point(nodes: np.ndarray, elements: np.ndarray,
 def analyze_solution(npz_path: Path, mesh: tuple[int, int, int],
                      point: np.ndarray, expected_case: str) -> dict:
     with np.load(npz_path, allow_pickle=False) as data:
-        required = {"status", "mesh_divisions", "nodes", "elements", "displacement", "x0", "x1"}
+        required = {"status", "mesh_divisions", "nodes", "elements", "displacement", "x0", "x1", "member_length"}
         missing = sorted(required - set(data.files))
         if missing:
             raise ValueError(f"Not a solved OpenSees H8 NPZ; missing fields: {missing}")
@@ -232,6 +232,9 @@ def analyze_solution(npz_path: Path, mesh: tuple[int, int, int],
         u = np.asarray(data["displacement"], dtype=float)
         x0 = finite_float(np.asarray(data["x0"]).item(), "NPZ x0")
         x1 = finite_float(np.asarray(data["x1"]).item(), "NPZ x1")
+        member_length = finite_float(np.asarray(data["member_length"]).item(), "CSF member length")
+        if member_length <= 0:
+            raise ValueError("Invalid CSF member length")
         nregions = (len(np.asarray(data["element_region_names"]))
                     if "element_region_names" in data.files else None)
         end0 = (np.asarray(data["end0_nodes"], dtype=np.int64)
@@ -260,7 +263,7 @@ def analyze_solution(npz_path: Path, mesh: tuple[int, int, int],
         "mesh": list(mesh), "nx": mesh[0], "nu": mesh[1], "nv": mesh[2],
         "h8_elements": int(len(elements)), "nodes": int(len(nodes)),
         "csf_domain_count_in_npz": nregions,
-        "x0": x0, "x1": x1,
+        "x0": x0, "x1": x1, "member_length": member_length,
         "point": point.tolist(),
         "point_ux": float(sample["u"][0]),
         "point_uy": float(sample["u"][1]),
@@ -420,6 +423,7 @@ def collect_rows(run_dir: Path, nx_values: list[int], nu: int, nv: int,
     rows=[]
     selected=None
     reference_domain=None
+    reference_length=None
     if method not in ('relative','gci'):
         raise ValueError(f'Unknown convergence method: {method}')
     if method == 'gci' and gci_triplets is None:
@@ -436,7 +440,14 @@ def collect_rows(run_dir: Path, nx_values: list[int], nu: int, nv: int,
             reference_domain=domain
         elif not np.allclose(domain, reference_domain, rtol=0.0, atol=1e-8):
             raise ValueError('Longitudinal physical domain changed during convergence')
-        h=(domain[1]-domain[0])/nx
+        length = finite_float(data["member_length"], "saved CSF member length")
+        if length <= 0:
+            raise ValueError('Invalid CSF member length in convergence metrics')
+        if reference_length is None:
+            reference_length = length
+        elif not np.isclose(length, reference_length, rtol=0.0, atol=1e-8):
+            raise ValueError('CSF member length changed during convergence')
+        h = length / nx
         previous=rows[-1] if rows else None
         if previous:
             try:

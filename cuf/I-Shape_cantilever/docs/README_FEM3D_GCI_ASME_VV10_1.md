@@ -174,7 +174,7 @@ For an unambiguous invocation, specify its actual path explicitly:
 
 ```bash
 python tools/converge_opensees_csf.py \
-  cases/i_shaped_taper80_lagrangeL9_v4_E10_web3_composite.yaml \
+  cases/convergence_p_v02/step_003.yaml \
   --driver fem3d/run_opensees_csf.py \
   --method gci \
   --nx 20 40 60 80 100 125 \
@@ -213,21 +213,26 @@ when the saved `nx/nu/nv` and case identifier match. In addition, the user must
 confirm that model, loads and material definitions are identical: matching
 file names or case names alone are insufficient to establish this.
 
-To refresh reports for a **completed** v03 run after replacing this script with
-v03.1, use `--resume` and the **same original case and driver**:
+To refresh reports for a **completed** compatible run, use `--resume` with the
+**same original case and driver at their original resolved file locations**:
 
 ```bash
 python tools/converge_opensees_csf.py \
-  cases/i_shaped_taper80_lagrangeL9_v4_E10_web3_composite.yaml \
+  cases/convergence_p_v02/step_003.yaml \
   --driver fem3d/run_opensees_csf.py \
   --resume fem3d/convergence_gci/run_0001
 ```
 
 A completed run is reanalyzed from saved metrics **without rerunning OpenSees**;
-an incomplete run continues unfinished meshes. The legacy v03 manifest is
-accepted without changing the numerical GCI formula or triplet plan. The
-result files record both the new reporting version and original manifest
-version.
+an incomplete run continues unfinished meshes. The provenance comparison
+includes absolute source paths as well as file hashes. Consequently, the
+archived Windows run cannot be resumed from a different checkout location or
+operating system. After moving the project, start a new study with the full
+command above; preserve the archived manifest as evidence of its original run.
+The legacy v03 manifest is accepted when its required saved data and source
+provenance are compatible, without changing the numerical GCI formula or
+triplet plan. The result files record both the current reporting version and
+original manifest version.
 
 ## 9. Reports, traceability and numerical tests
 
@@ -250,19 +255,19 @@ the CSF public APIs.
 
 ### Tests and validation limitations
 
-Run:
+The distributed FEM3D contract tests can be run from the case root:
 
 ```bash
-python -m unittest discover -s tests -v
+python -m pytest -v fem3d
 ```
 
-Regression tests include ASME V&V 10.1-2012, Section 7.2, Table 2 (reported
-\(p\simeq2.00256\), \(\mathrm{GCI}\simeq0.12838\%\)), as well as unequal
-ratios, non-monotonic sequences, validity checks, H8 point evaluation, and the
-status/reporting distinction. These tests establish **correct arithmetic and
-software reporting on known or synthetic examples**; they are **not** a new
-OpenSees convergence study and do not demonstrate that any particular real
-mesh is asymptotic.
+The supplied suite contains 15 tests covering CSF physical-data consistency,
+material-independent geometric centroids, constitutive handling, residual
+stress conventions and native OpenSees stress extraction. These are FEM3D
+implementation and data-contract checks. They do not test the GCI equations or
+replace the six-mesh longitudinal study. No separate GCI regression-test suite
+is distributed in this case directory, and the FEM3D tests do not establish
+that a particular mesh is in the asymptotic regime.
 
 ## Bibliographic reference
 
@@ -271,3 +276,7 @@ mesh is asymptotic.
 ### Methodological statement (no case-specific dimensions)
 
 > The longitudinal discretization sensitivity of the FEM3D model was assessed through the three-grid Richardson extrapolation and Grid Convergence Index (GCI) procedure illustrated in ASME V&V 10.1-2012 (R2022), Section 7.2. The transverse finite-element subdivision was fixed throughout each refinement sequence, and the monitored quantity was the vertical displacement at a single, unchanged physical point. The observed order of convergence was inferred from three solutions, accounting for unequal mesh-size ratios, and the fine-grid GCI was evaluated using a safety factor of 1.25. A numerical GCI acceptance threshold and an additional minimum-refinement-ratio gate were specified as **study-specific selection criteria**, rather than ASME-prescribed convergence requirements. A fine mesh meeting these criteria was designated as the reference configuration for subsequent displacement comparisons; this designation does not, by itself, demonstrate that the asymptotic convergence regime has been reached. The reported GCI is therefore interpreted conditionally under the assumed Richardson error expansion and only for longitudinal discretization of the selected displacement response. No claim of transverse-discretization or full-field convergence follows from this test.
+
+## Recorded benchmark selection
+
+The final study selected nx=80, nu=nv=6 (25,920 H8 elements, 31,185 nodes), with triplet (40,60,80), observed order 1.8328233 and GCI 0.47775504% for u_z(P) = -80.1231155666 mm. The asymptotic regime was not assessed. The fixed transverse subdivision is a prescribed choice, not a transverse convergence result. The final reference checkpoint was generated in a separate execution at this selected mesh. See the [complete workflow](CSF_CUF_FEM3D_Full_Reproducibility_Workflow_EN_v02.md).

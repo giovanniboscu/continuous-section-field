@@ -74,19 +74,25 @@ def _prepare_source_path(root: Path) -> None:
     # Also supports an already installed csf package.
 
 
-def _validate_manifest(case, problem, checkpoint: Path, adapter_file: Path) -> Path:
+def _validate_manifest(case, problem, checkpoint: Path, adapter_file: Path, *,
+                       verify_step_case_hash: bool = True) -> Path:
     manifest_path = checkpoint.parent / 'step_manifest.json'
     if not manifest_path.is_file():
         raise FileNotFoundError(f'Missing step manifest: {manifest_path}')
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
     if manifest.get('status') != 'completed' or manifest.get('case_name') != case.name:
         raise ValueError(f'Incomplete or mismatching manifest: {manifest_path}')
-    for label, source in {
+    sources = {
         'step_case': case.path,
         'problem_yaml': case.problem_path,
         'csf_model_yaml': problem.model_path,
         'load_adapter': adapter_file,
-    }.items():
+    }
+    if not verify_step_case_hash:
+        # The YAML may have been regenerated AFTER this CUF solve.
+        # Keep verifying the actual saved checkpoint and physical inputs.
+        sources.pop('step_case')
+    for label, source in sources.items():
         target = manifest.get('inputs', {}).get(label, {}).get('sha256')
         if not target or _sha256(Path(source)) != target:
             raise ValueError(f'{label} does not match the NPZ manifest: {source}')
@@ -95,7 +101,8 @@ def _validate_manifest(case, problem, checkpoint: Path, adapter_file: Path) -> P
     return manifest_path
 
 
-def _load_resources(case_path: Path, npz_override: Path | None):
+def _load_resources(case_path: Path, npz_override: Path | None, *,
+                    verify_step_case_hash: bool = True):
     root = case_path.parent.parent.parent.resolve()
     _prepare_source_path(root)
     from csf.cuf.case import load_case
@@ -124,7 +131,10 @@ def _load_resources(case_path: Path, npz_override: Path | None):
         checkpoint = files[0].resolve()
     else:
         checkpoint = npz_override.resolve()
-    manifest_path = _validate_manifest(case, problem, checkpoint, load_adapter)
+    manifest_path = _validate_manifest(
+        case, problem, checkpoint, load_adapter,
+        verify_step_case_hash=verify_step_case_hash,
+    )
     field = CompiledDisplacementField.load(checkpoint)
     bridge = CSFCUFModelBridge.from_yaml(problem.model_path)
     x0, x1 = map(float, bridge.longitudinal_domain())

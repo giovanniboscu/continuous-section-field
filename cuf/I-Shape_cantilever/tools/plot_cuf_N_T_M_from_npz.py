@@ -114,7 +114,11 @@ def main() -> None:
     args = ap.parse_args()
 
     fractions = _positions(args.cuts, args.points)
-    ctx = _load_resources(args.case.resolve(), None)
+    # A regenerated numerical YAML does not invalidate the already solved NPZ.
+    # The helper STILL verifies the NPZ SHA-256 and all physical input hashes.
+    ctx = _load_resources(
+        args.case.resolve(), None, verify_step_case_hash=False
+    )
     case, field, bridge = ctx['case'], ctx['field'], ctx['bridge']
     stress_v10 = ctx['stress_v10']
     load = ctx['load']
@@ -166,6 +170,20 @@ def main() -> None:
     # Directory identifies the case AND checkpoint hash: regenerated graphs do
     # not create pointless numbered runs, different solutions cannot overwrite.
     checkpoint = Path(ctx['checkpoint']).resolve()
+    manifest = json.loads(Path(ctx['manifest_path']).read_text(encoding='utf-8'))
+    solved_elements = int(manifest['elements'])
+    solved_order = int(manifest['order'])
+    with np.load(checkpoint, allow_pickle=False) as saved:
+        starts = np.asarray(saved['element_x_starts'])
+        coeff = np.asarray(saved['solved_nodal_domain_natural_coefficients'])
+        if (len(starts) != solved_elements or coeff.shape[0] != solved_elements
+                or coeff.shape[1] != solved_order + 1):
+            raise ValueError('CUF NPZ longitudinal discretization differs from saved manifest')
+    print(f'[CUF saved checkpoint] N={solved_elements}, p={solved_order}; '
+          'step-case YAML hash NOT required; physical inputs and NPZ hash verified',
+          flush=True)
+    # Deliberately do not infer solved N/p from the mutable current YAML.
+    # The saved manifest and NPZ are authoritative for those values.
     hash_value = _sha256(checkpoint)
     project = args.case.resolve().parent.parent.parent
     out = project / 'diagnostics' / 'cuf_N_T_M_from_npz' / case.name / hash_value[:12]

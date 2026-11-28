@@ -73,6 +73,14 @@ Thus, **the two methods are evaluated at the identical, unmodified physical posi
 2. **H8 natural centers.** Each element contributes the sample $\boldsymbol\xi=\mathbf 0$, mapped to physical space through $\mathbf x_e$. This point is the image of the reference-element center; it need not coincide with the physical element's volume centroid.
 3. **Interior Gaussian samples.** Each element contributes the tensor-product points $r,s,t\in\{-1/\sqrt{3},+1/\sqrt{3}\}$. Both displacement vectors are evaluated at their common mapped coordinates.
 
+**Material sampling and displacement sampling serve different purposes.** In the FEM3D driver, each H8 cell is assigned a homogeneous material sampled at its geometric volume centroid
+
+$$
+\mathbf c_e=\frac{\int_{V_e}\mathbf x\,\mathrm dV}{\int_{V_e}\mathrm dV}.
+$$
+
+The driver evaluates these integrals on the numerical H8 cell using three Gauss points per natural direction, without material weighting. CSF supplies the material state at $\mathbf c_e$; the FEM3D driver does not infer it from the geometry. This point is not the natural-center sample $\mathbf x_e(\mathbf 0)$ used in the displacement comparison. Likewise, the volume weights used in the discrepancy norms below are geometric integration measures, not material weights. Physical polygon areas needed by the mesher are obtained from CSF as unweighted geometric areas (`area_geom`).
+
 The sampling sets are analysed separately. Their statistics must not be conflated because they have different spatial distributions. Nodal samples may lie on geometric or material interfaces, where ownership of a unique CSF subdomain is not defined. The compiled CUF evaluator provides a deterministic displacement trace at such positions. Interior element samples avoid that ambiguity and are the primary basis for volume-based comparison.
 
 ## Displacement discrepancies and unweighted statistics
@@ -203,3 +211,7 @@ These checks establish the correspondence of the evaluated spatial coordinates a
 For traceability, the numerical post-processing retains, for every sample, its physical coordinates, FEM element or node identity, region label when available, both displacement vectors, the signed componentwise discrepancies, the vector discrepancy and, for interior samples, the physical quadrature weight. Aggregate statistics, maximum-error locations, profile definitions and checkpoint hashes are exported separately. This permits the reported indicators to be recomputed from the paired output data without rerunning either solver.
 
 Finally, the measures above quantify **agreement between two discretised solutions**. They are not an estimate of the error relative to an unknown exact solution. Numerical credibility must therefore be assessed together with independent refinement studies of the FEM3D discretisation and of the CUF approximation. The displacement comparison is intentionally distinct from stress recovery and strong-form equilibrium verification.
+
+## Application to the final cantilever benchmark
+
+The selected CUF case is `cases/convergence_h_v02/step_003.yaml` (N=6, p=12, fixed L9); the reference is the independently selected 80 × 6 × 6 OpenSees H8 mesh, generated using `cases/convergence_p_v02/step_003.yaml` as the physical-problem entry point. The displacement comparison uses `--sampling both` without any longitudinal exclusion. The recorded relative vector L2 differences are 0.3583452% (25,920 centers), 0.3604194% (31,185 nodes) and 0.358272% (volume-weighted center sampling). See the [complete workflow](CSF_CUF_FEM3D_Full_Reproducibility_Workflow_EN_v02.md) and [benchmark results](CSF_CUF_FEM3D_Benchmark_Results.md).
