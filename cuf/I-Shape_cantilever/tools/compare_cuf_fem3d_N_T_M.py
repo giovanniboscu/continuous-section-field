@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Compare CSF-CUF and native OpenSees FEM3D sectional N, Tz and My.
 
 This script REUSES the existing CSF API based CUF integration kernel and the
@@ -154,16 +153,16 @@ def _plot_one(rows: list[dict], symbol: str, out: Path) -> None:
     fig, (ax, ae) = plt.subplots(2, 1, figsize=(10, 7), sharex=True,
                                 gridspec_kw={'height_ratios': [2.7, 1.3]},
                                 constrained_layout=True)
-    ax.plot(x, theory, '-', lw=2.0, label='Prescribed-load resultant')
-    ax.plot(x, cuf, 'o', ms=4.2, mfc='none', label='CSF-CUF')
-    ax.plot(x, fem, 'x', ms=4.2, label='FEM3D (native OpenSees, center P0)')
+    ax.plot(x, theory, '-', lw=2.0, color='tab:blue', label='Prescribed-load resultant')
+    ax.plot(x, cuf, 'o', ms=4.2, mfc='none', color='tab:orange', label='CSF-CUF')
+    ax.plot(x, fem, 'x', ms=4.2, color='tab:green', label='FEM3D (native OpenSees, center P0)')
     ax.set_title(f'{symbol}: CSF-CUF vs FEM3D vs prescribed loads')
     ax.set_ylabel(f'{symbol} [{UNITS[symbol]}]')
     ax.grid(alpha=.27)
     ax.legend()
-    ae.plot(x, cuf-theory, 'o-', ms=3.5, label='CSF-CUF - theoretical')
-    ae.plot(x, fem-theory, 'x-', ms=3.5, label='FEM3D - theoretical')
-    ae.axhline(0, color='0.5', ls='--', lw=.9)
+    ae.plot(x, cuf-theory, 'o-', ms=3.5, color='tab:orange', label='CSF-CUF - theoretical')
+    ae.plot(x, fem-theory, 'x-', ms=3.5, color='tab:green', label='FEM3D - theoretical')
+    ae.axhline(0, color='0.5', ls='--', lw=.9, label='Zero residual')
     ae.set_ylabel(f'Residual [{UNITS[symbol]}]')
     ae.set_xlabel('Longitudinal position x/L')
     ae.grid(alpha=.27)
@@ -183,18 +182,19 @@ def _plot_overview(rows: list[dict], out: Path) -> None:
         cuf = np.array([r[f'{symbol}_CUF'] for r in rows])
         fem = np.array([r[f'{symbol}_FEM3D'] for r in rows])
         ax, ae = axes[j]
-        ax.plot(x, theory, '-', lw=1.8, label='Theoretical')
-        ax.plot(x, cuf, 'o', ms=3.0, mfc='none', label='CSF-CUF')
-        ax.plot(x, fem, 'x', ms=3.5, label='FEM3D center P0')
+        ax.plot(x, theory, '-', lw=1.8, color='tab:blue', label='Theoretical')
+        ax.plot(x, cuf, 'o', ms=3.0, mfc='none', color='tab:orange', label='CSF-CUF')
+        ax.plot(x, fem, 'x', ms=3.5, color='tab:green', label='FEM3D center P0')
         ax.set_ylabel(f'{symbol} [{UNITS[symbol]}]')
         ax.grid(alpha=.27)
         if j == 0:
             ax.legend(fontsize=8)
-        ae.plot(x, cuf-theory, 'o-', ms=2.8, label='CUF - theory')
-        ae.plot(x, fem-theory, 'x-', ms=3.0, label='FEM - theory')
-        ae.axhline(0, ls='--', lw=.8, color='0.5')
+        ae.plot(x, cuf-theory, 'o-', ms=2.8, color='tab:orange', label='CSF-CUF - theoretical')
+        ae.plot(x, fem-theory, 'x-', ms=3.0, color='tab:green', label='FEM3D - theoretical')
+        ae.axhline(0, ls='--', lw=.8, color='0.5', label='Zero residual')
         ae.set_ylabel(f'Residual [{UNITS[symbol]}]')
         ae.grid(alpha=.27)
+        ae.legend(fontsize=8, loc='best')
     axes[-1, 0].set_xlabel('x/L')
     axes[-1, 1].set_xlabel('x/L')
     fig.savefig(out/'comparison_N_Tz_My_overview.png', dpi=180)
