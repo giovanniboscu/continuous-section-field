@@ -1,4 +1,4 @@
-# Manual benchmark reproduction — Windows PowerShell
+# Manual benchmark reproduction - Windows PowerShell
 
 Execute the blocks individually, in order, reading the output before continuing. Use one shell and run the analyses sequentially. The final models are **CSF–CUF N=6, p=12** and **FEM3D 80 × 6 × 6**. The transverse L9 expansion and FEM subdivisions are fixed numerical choices. The separate exploratory crossed h–p study is outside this workflow.
 
@@ -270,7 +270,7 @@ python .\tools\plot_fem3d_N_T_M_from_npz.py `
 if ($LASTEXITCODE -ne 0) { throw 'Standalone FEM3D resultant recovery failed.' }
 ```
 
-## 11. Compare N, Tz and My — exclude 100 mm
+## 11. Compare N, Tz and My - exclude 100 mm
 
 ```powershell
 python .\tools\compare_cuf_fem3d_N_T_M.py `
@@ -285,7 +285,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Matched resultant comparison at 100 mm failed.
 
 Expected: 18 of 20 sections enter the quantitative statistics. Full diagrams and the complete CSV retain all 20 sections.
 
-## 12. Compare N, Tz and My — exclude 200 mm
+## 12. Compare N, Tz and My - exclude 200 mm
 
 ```powershell
 python .\tools\compare_cuf_fem3d_N_T_M.py `
