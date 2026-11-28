@@ -19,10 +19,6 @@ cd ~/continuous-section-field
 For a new environment, create `.venv` with Python 3.12. Skip creation if the intended Python 3.12 environment already exists. Check the interpreter and timing utility first:
 
 ```bash
-python3 --version && /usr/bin/time --version
-```
-
-```bash
 python3 -m venv .venv
 ```
 
@@ -144,9 +140,8 @@ python ./tools/run_cuf_h_study_v02.py --max-steps 2
 The runner verifies and skips the two completed cases, then solves **N=6, p=12** and writes its checkpoint, response and matching manifest.
 
 ```bash
-LC_ALL=C /usr/bin/time -f '%e' \
-  -o diagnostics/reproducibility/cuf-h003-orchestrated-seconds.txt \
-  python ./tools/run_cuf_h_study_v02.py --max-steps 3 --skip-completed
+time python ./tools/run_cuf_h_study_v02.py --max-steps 3 --skip-completed
+
 ```
 
 Check that the console says `SKIP` for steps 1 and 2 and `solve step 003` for step 3. If step 3 is also skipped, this is not a solve-time measurement. GNU `time` records elapsed wall-clock seconds (not CPU time) directly in the indicated text file and leaves solver output visible. The new timing includes runner validation and report writing. The archived **134.3671455 s** was measured with a direct `csf-cuf` execution and remains a separate timing protocol.
