@@ -140,7 +140,12 @@ python ./tools/run_cuf_h_study_v02.py --max-steps 2
 The runner verifies and skips the two completed cases, then solves **N=6, p=12** and writes its checkpoint, response and matching manifest.
 
 ```bash
-time python ./tools/run_cuf_h_study_v02.py --max-steps 3 --skip-completed
+(
+  export LC_ALL=C
+  TIMEFORMAT='%R'
+  { time python ./tools/run_cuf_h_study_v02.py --max-steps 3 --skip-completed 2>&3; } \
+    3>&2 2> diagnostics/reproducibility/cuf-h003-orchestrated-seconds.txt
+)
 
 ```
 
