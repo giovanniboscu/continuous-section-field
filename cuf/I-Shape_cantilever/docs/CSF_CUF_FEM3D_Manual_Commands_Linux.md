@@ -140,13 +140,8 @@ python ./tools/run_cuf_h_study_v02.py --max-steps 2
 The runner verifies and skips the two completed cases, then solves **N=6, p=12** and writes its checkpoint, response and matching manifest.
 
 ```bash
-(
-  export LC_ALL=C
-  TIMEFORMAT='%R'
-  { time python ./tools/run_cuf_h_study_v02.py --max-steps 3 --skip-completed 2>&3; } \
-    3>&2 2> diagnostics/reproducibility/cuf-h003-orchestrated-seconds.txt
-)
-
+TIMEFORMAT='%R'
+{ time python ./tools/run_cuf_h_study_v02.py --max-steps 3 --skip-completed 2>&1; } 2> diagnostics/reproducibility/cuf-h003-orchestrated-seconds.txt
 ```
 
 Check that the console says `SKIP` for steps 1 and 2 and `solve step 003` for step 3. If step 3 is also skipped, this is not a solve-time measurement. GNU `time` records elapsed wall-clock seconds (not CPU time) directly in the indicated text file and leaves solver output visible. The new timing includes runner validation and report writing. The archived **134.3671455 s** was measured with a direct `csf-cuf` execution and remains a separate timing protocol.
