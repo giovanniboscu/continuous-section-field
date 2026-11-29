@@ -1,8 +1,8 @@
 # CSF-CUF / FEM3D I-shaped cantilever — Linux reproducibility workflow
 
-**Revision 03 | Linux Bash | Direct execution first**
+**Revision 06 | Linux Bash | Direct execution first**
 
-This guide provides two independent ways to use the benchmark: execute the previously selected configurations directly, or reproduce the refinement studies that established their selection. All analysis commands are issued from `cuf/I-Shape_cantilever` in the complete `continuous-section-field` repository, with the intended Python environment active. Run the commands sequentially and stop on errors.
+This guide provides two independent ways to use the benchmark: execute the previously selected configurations directly, or reproduce the refinement studies that established their selection. All analysis commands are issued from `cuf/I-Shape_cantilever` in the complete `continuous-section-field` repository, with the intended Python environment active. Run the commands sequentially in the same Bash session and stop on errors. Choose the direct-execution path (Section 1) or the convergence path (Section 3), then continue with Section 4. Section 4 never assigns a default FEM3D checkpoint.
 
 ## 1. Selected configurations and direct execution
 
@@ -48,11 +48,45 @@ python fem3d/run_opensees_csf.py \
 
 The FEM3D case is the physical-problem entry point; its CUF-specific N and p do not control the H8 mesh. The driver samples material through CSF at each element's volumetric centroid and stores native OpenSees Gauss stresses. Use the native-stress driver supplied with this scenario. The output path is explicit; preserve an existing file before rerunning.
 
+#### Inspect the direct FEM3D checkpoint
+
+Only after the direct FEM3D command has completed successfully, select its output. This assignment belongs exclusively to the direct-execution path; do not run it after selecting a GCI checkpoint in Section 3.4.
+
 ```bash
-python -c "import numpy as np; f=np.load('diagnostics/timing/linux/fem3d_80.npz'); print(f['gauss_stress'].shape)"
+if [ -f diagnostics/timing/linux/fem3d_80.npz ]; then
+  FEM_NPZ=diagnostics/timing/linux/fem3d_80.npz
+  ls -lh "$FEM_NPZ"
+else
+  unset FEM_NPZ
+  echo "Direct FEM3D checkpoint missing. Complete Section 1.2 first." >&2
+fi
 ```
 
-Expected for the original mesh: `(25920, 8, 6)`.
+```bash
+python - "${FEM_NPZ:?No FEM3D checkpoint selected}" <<'PY'
+import sys
+import numpy as np
+
+with np.load(sys.argv[1], allow_pickle=False) as f:
+    print("Mesh divisions:", f["mesh_divisions"])
+    print("Nodes:", len(f["nodes"]))
+    print("H8 elements:", len(f["elements"]))
+    print("Gauss stress shape:", f["gauss_stress"].shape)
+    print("Gauss stresses finite:", np.isfinite(f["gauss_stress"]).all())
+PY
+```
+
+Expected output for the original benchmark:
+
+```text
+Mesh divisions: [80  6  6]
+Nodes: 31185
+H8 elements: 25920
+Gauss stress shape: (25920, 8, 6)
+Gauss stresses finite: True
+```
+
+The three stress-array dimensions represent the number of H8 elements, the eight Gauss integration points per element, and the six stress components per point. This inspection displays the stored data; it does not independently establish convergence. Stop and investigate if the output differs from the expected values for the unchanged benchmark.
 
 ### 1.3. Choose the next step
 
@@ -199,6 +233,8 @@ For an interrupted run at the **same resolved project location**, `--skip-comple
 
 ### 3.3. Check independent CSF-CUF longitudinal convergence
 
+**Prerequisite:** both the h-series and p-series in Section 3.2 must have at least three valid solved steps. Completing only the h-series is not sufficient for this command. If the p-series has not been run, complete it first.
+
 ```bash
 python tools/check_cuf_longitudinal_convergence.py \
   --input output/cuf_convergence \
@@ -253,10 +289,25 @@ GCI_RUN=fem3d/convergence_gci/run_0001
 
 Do not automatically assume the new run number is `0001` if the directory is not empty.
 
-Then extract and validate the selected checkpoint, using the actual fields in `convergence_result.json`:
+After completing the GCI convergence study, the FEM3D checkpoint selected by the convergence procedure must be identified and verified before being used in subsequent comparisons with CSF–CUF.
+
+The command below reads `convergence_result.json` and performs the checks listed below.
+
+| Verification | Acceptance condition | Purpose |
+|---|---|---|
+| Convergence method | `method == "gci"` | Ensures that the checkpoint was selected through the GCI procedure. |
+| Convergence status | `status == "gci_selection_criterion_met"` | Confirms that the convergence procedure reports a successful mesh selection. |
+| Selection criterion | `gci_selection_criterion_met == True` | Confirms that the prescribed GCI selection criterion has been satisfied. |
+| Selected step | Positive integer | Identifies the selected mesh refinement step. |
+| Checkpoint availability | `solution.npz` exists | Ensures that the numerical solution is available for post-processing. |
+| Native stress availability | `gauss_stress` exists in the checkpoint | Ensures that the checkpoint contains the stress data required by the native-stress recovery procedure. |
+| Stress data validity | All stored stress values are finite | Rejects stress arrays containing NaN or infinite values. |
+| Mesh consistency | Stored mesh divisions match `selected_mesh_divisions` | Ensures consistency between the checkpoint and the mesh selected by the GCI procedure. |
+
+If any check fails, the command reports an error and does not retain a selected checkpoint in `FEM_NPZ`. Do not proceed to post-processing. These checks verify the reported selection and checkpoint consistency; they do not independently recompute the GCI or assess stress-field convergence.
 
 ```bash
-FEM_NPZ=$(python - "$GCI_RUN" <<'PY'
+if FEM_NPZ=$(python - "${GCI_RUN:?Set GCI_RUN to the actual GCI run directory first}" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -283,66 +334,94 @@ with np.load(checkpoint, allow_pickle=False) as f:
         raise SystemExit('Selected checkpoint and GCI mesh do not agree.')
 print(checkpoint)
 PY
-)
-
-echo "Selected native-stress FEM3D checkpoint: $FEM_NPZ"
+); then
+  echo "Selected native-stress FEM3D checkpoint: $FEM_NPZ"
+else
+  unset FEM_NPZ
+  echo "Checkpoint verification failed. Stop before post-processing." >&2
+fi
 ```
 
-The saved native stresses are the eight six-component OpenSees Gauss stresses per H8 element. Save the original `convergence_result.json`, `manifest.json` and selected NPZ, including their checksums, as the FEM3D study evidence.
+#### Inspect the selected FEM3D checkpoint
 
+After successful selection, confirm the file exists:
 
-### Selection and verification of the converged FEM3D checkpoint
+```bash
+ls -lh "${FEM_NPZ:?No verified GCI checkpoint selected}"
+```
 
-After completing the GCI convergence study, the FEM3D checkpoint selected by the convergence procedure must be identified and verified before being used in subsequent comparisons with CSF–CUF.
+Display the actual mesh and native stress information:
 
-The following command reads `convergence_result.json` and performs the checks listed below.
+```bash
+python - "${FEM_NPZ:?No FEM3D checkpoint selected}" <<'PY'
+import sys
+import numpy as np
 
-| Verification | Acceptance condition | Purpose |
-|---|---|---|
-| Convergence method | `method == "gci"` | Ensures that the checkpoint was selected through the GCI procedure. |
-| Convergence status | `status == "gci_selection_criterion_met"` | Confirms that the convergence procedure reports a successful mesh selection. |
-| Selection criterion | `gci_selection_criterion_met == True` | Confirms that the prescribed GCI selection criterion has been satisfied. |
-| Selected step | Positive integer | Identifies the selected mesh refinement step. |
-| Checkpoint availability | `solution.npz` exists | Ensures that the numerical solution is available for post-processing. |
-| Native stress availability | `gauss_stress` exists in the checkpoint | Ensures that the checkpoint contains the stress data required by the native-stress recovery procedure. |
-| Stress data validity | All stored stress values are finite | Rejects stress arrays containing NaN or infinite values. |
-| Mesh consistency | Stored mesh divisions match `selected_mesh_divisions` | Ensures consistency between the checkpoint and the mesh selected by the GCI procedure. |
+with np.load(sys.argv[1], allow_pickle=False) as f:
+    print("Mesh divisions:", f["mesh_divisions"])
+    print("Nodes:", len(f["nodes"]))
+    print("H8 elements:", len(f["elements"]))
+    print("Gauss stress shape:", f["gauss_stress"].shape)
+    print("Gauss stresses finite:", np.isfinite(f["gauss_stress"]).all())
+PY
+```
 
-If any of these conditions is not satisfied, the Python command terminates with an error.
+Expected output for the original benchmark:
 
-If all conditions are satisfied, the absolute path of the selected FEM3D checkpoint is returned and assigned to the shell variable `FEM_NPZ`.
+```text
+Mesh divisions: [80  6  6]
+Nodes: 31185
+H8 elements: 25920
+Gauss stress shape: (25920, 8, 6)
+Gauss stresses finite: True
+```
 
-For the original benchmark, the selected mesh is expected to have the following characteristics:
+The three stress-array dimensions represent the number of H8 elements, the eight Gauss integration points per element, and the six stress components per point. This inspection displays the stored data; it does not independently establish convergence. Stop and investigate if the output differs from the expected values for the unchanged benchmark.
 
-| Parameter | Value |
-|---|---:|
-| Longitudinal divisions | 80 |
-| Transverse divisions | 6 × 6 |
-| H8 elements | 25,920 |
-| Nodes | 31,185 |
-| GCI | 0.4778% |
+For the original benchmark, the GCI report selects step 004 with GCI 0.47775504%. The actual run directory and selected step must come from the current study, not from these historical reference values.
 
-This procedure verifies the availability and consistency of the selected checkpoint. It does not independently recompute the GCI or assess the convergence of the complete stress field.
-
-The verified checkpoint can subsequently be used for displacement comparisons, sectional resultant integration and stress-field post-processing.
-
+Save the original `convergence_result.json`, `manifest.json` and selected NPZ, including their checksums, as the FEM3D study evidence. The verified checkpoint can subsequently be used for displacement comparisons, sectional resultant integration and stress-field post-processing.
 
 ## 4. Comparison and post-processing
 
-No solver is rerun in this section. For the direct-execution path, select the direct FEM3D file (skip this assignment if using the GCI-selected checkpoint):
+No solver is rerun in this section. Use the checkpoint selected by the execution path you actually completed. Do not replace it with a default path.
+
+### 4.0. Confirm the input checkpoints before post-processing
+
+| Execution path | FEM3D checkpoint selection |
+|---|---|
+| A — Direct execution | Section 1.2 sets `FEM_NPZ` to `diagnostics/timing/linux/fem3d_80.npz` after the direct solve. |
+| B — GCI convergence study | Section 3.4 sets `FEM_NPZ` to the verified checkpoint in the actual GCI run directory. For the original benchmark in `run_0001`, this is `fem3d/convergence_gci/run_0001/step_004/solution.npz`. |
+
+**Choose one path.** If you completed Path B, do not execute the assignment in Section 1.2 again. The example GCI path above is not a default: the run number and selected step may differ. If you opened a new Bash session, repeat only the checkpoint selection and inspection in the relevant section (1.2 or 3.4), not the solver command.
+
+Run the following common preflight check. It displays both actual paths and checks that the files exist and are readable. It does not change the FEM3D selection.
 
 ```bash
-FEM_NPZ=diagnostics/timing/linux/fem3d_80.npz
+CUF_NPZ=output/cuf_convergence/h_v02/step_003/csf_cuf_h_v02_step_003_eq1.cuf.npz
+if [ -n "${FEM_NPZ:-}" ] && [ -f "$FEM_NPZ" ] && [ -r "$FEM_NPZ" ] && \
+   [ -f "$CUF_NPZ" ] && [ -r "$CUF_NPZ" ]; then
+  ls -lh "$CUF_NPZ" "$FEM_NPZ"
+  echo "Both checkpoints are available. Proceed with Section 4.1."
+else
+  echo "Checkpoint missing or unreadable. Stop before post-processing." >&2
+  printf 'CUF: %s\nFEM3D: %s\n' "$CUF_NPZ" "${FEM_NPZ:-NOT SET}" >&2
+  false
+fi
 ```
 
-For the full convergence path, keep the `FEM_NPZ` selected in Section 3.4 (or explicitly select the separately solved direct reference after confirming the mesh selection). The CUF checkpoint path is the same for the direct and study paths; its provenance differs. The displacement comparator supports direct solutions, but the supplied sectional-action tools require a CUF study manifest. For those tools use the manifested h-series result from Section 3.2, not a direct checkpoint with an old or fabricated manifest. Do not bypass the validation or copy manifests between solves. If only the manifested CUF result is needed, run `python tools/run_cuf_h_study_v02.py --max-steps 3` after preparing fresh study outputs; a p-series or FEM3D GCI rerun is not required for this purpose.
+Proceed only after the success message. If the FEM3D file is missing, recover the path from the appropriate execution section; do not rerun FEM3D merely to create the file from the other path. If the CUF file is missing, complete the selected CUF execution path first.
+
+The CUF checkpoint path is the same for the direct and study paths; its provenance differs. The displacement comparator supports direct solutions, but the supplied sectional-action tools require a CUF study manifest. For those tools use the manifested h-series result from Section 3.2, not a direct checkpoint with an old or fabricated manifest. Do not bypass the validation or copy manifests between solves. If only the manifested CUF result is needed, run `python tools/run_cuf_h_study_v02.py --max-steps 3` after preparing fresh study outputs; a p-series or FEM3D GCI rerun is not required for this purpose.
 
 ### 4.1. Compare the three-dimensional displacement fields
 
 ```bash
+test -f "${CUF_NPZ:?Complete Section 4.0 first}" && \
+test -f "${FEM_NPZ:?Select FEM3D in Section 1.2 or 3.4}" && \
 python tools/compare_cuf_fem_displacements.py \
   --case cases/convergence_h_v02/step_003.yaml \
-  --cuf output/cuf_convergence/h_v02/step_003/csf_cuf_h_v02_step_003_eq1.cuf.npz \
+  --cuf "$CUF_NPZ" \
   --fem3d "$FEM_NPZ" \
   --fem-reference-case-name csf_cuf_p_v02_step_003 \
   --sampling both
@@ -353,7 +432,8 @@ This postprocessor compares all three displacement components at identical physi
 ### 4.2. Recover sectional actions separately (optional diagnostic)
 
 ```bash
-python tools/plot_cuf_N_T_M_from_npz.py --case cases/convergence_h_v02/step_003.yaml --points 20
+python tools/plot_cuf_N_T_M_from_npz.py --case cases/convergence_h_v02/step_003.yaml --points 20 && \
+test -f "${FEM_NPZ:?Select FEM3D in Section 1.2 or 3.4}" && \
 python tools/plot_fem3d_N_T_M_from_npz.py --case cases/convergence_p_v02/step_003.yaml --fem-npz "$FEM_NPZ" --sampling center --points 20
 ```
 
@@ -362,6 +442,7 @@ CUF evaluates stress from its solved displacement field using the existing stres
 ### 4.3. Compare N, Tz and My at matched sections
 
 ```bash
+test -f "${FEM_NPZ:?Select FEM3D in Section 1.2 or 3.4}" && \
 python tools/compare_cuf_fem3d_N_T_M.py \
   --cuf-case cases/convergence_h_v02/step_003.yaml \
   --fem-case cases/convergence_p_v02/step_003.yaml \
@@ -373,6 +454,7 @@ python tools/compare_cuf_fem3d_N_T_M.py \
 Then evaluate the 200 mm cutoff in a separate output directory:
 
 ```bash
+test -f "${FEM_NPZ:?Select FEM3D in Section 1.2 or 3.4}" && \
 python tools/compare_cuf_fem3d_N_T_M.py \
   --cuf-case cases/convergence_h_v02/step_003.yaml \
   --fem-case cases/convergence_p_v02/step_003.yaml \
@@ -388,6 +470,7 @@ The 20 physical stations are x = 6.25 + 50k mm (k=0,...,19). The cutoffs affect 
 The later longitudinal h-p investigation uses 80 sections instead of 20. This does not change the solver or stress recovery, and is separate from the original 20-section reproduction. It gives 72 evaluated sections after excluding the first 100 mm, for the original mesh.
 
 ```bash
+test -f "${FEM_NPZ:?Select FEM3D in Section 1.2 or 3.4}" && \
 python tools/compare_cuf_fem3d_N_T_M.py \
   --cuf-case cases/convergence_h_v02/step_003.yaml \
   --fem-case cases/convergence_p_v02/step_003.yaml \
@@ -452,16 +535,103 @@ cat diagnostics/timing/linux/fem3d-seconds.txt
 
 For three repetitions, use distinct timing filenames (e.g. `cuf-seconds-1.txt` through `cuf-seconds-3.txt` and corresponding FEM3D files), preserving checkpoints before each repeated direct solve. Record the median. The measured time includes initialization, assembly, solution and ordinary output writing; external comparisons and convergence studies are excluded.
 
-### 5.3. Recorded Linux timing reference
+### 5.3. Repeatable cross-platform timing benchmark
+
+For the standard three-repetition benchmark, use the existing `tools/benchmark_timing.py` script from the scenario directory:
+
+```bash
+python tools/benchmark_timing.py
+```
+
+The script alternates the direct CSF-CUF and FEM3D commands, measures elapsed wall-clock time with `time.perf_counter()`, and records three repetitions and their medians in `timing_summary.csv`. It preserves existing CUF outputs and archives each repetition separately. The same Python command can be used on Windows. On Linux, the results are stored under `diagnostics/timing/linux/run_<timestamp>/`; WSL2 is classified as Linux by the script.
+
+### 5.4. Recorded Linux (WSL2) timing reference
+
+The following reference measurements were obtained on 29 November 2026 using `benchmark_timing.py` and the selected configurations in Section 1.
+
+#### Hardware and execution environment
+
+| Parameter | Specification |
+|---|---|
+| Operating system | Debian GNU/Linux 12 (Bookworm) |
+| Execution environment | Windows Subsystem for Linux 2 (WSL2) |
+| Kernel | 5.15.167.4-microsoft-standard-WSL2 |
+| Architecture | x86_64 |
+| Processor | AMD Ryzen 7 8745HS |
+| Physical cores / logical processors reported by WSL2 | 8 / 16 |
+| L1 data / instruction cache | 256 KiB / 256 KiB (aggregate) |
+| L2 / L3 cache | 8 MiB / 16 MiB |
+| Memory visible to WSL2 | 15 GiB |
+| Swap visible to WSL2 | 64 GiB |
+| GNU C library | glibc 2.36 |
+| Timing method | Python `time.perf_counter()` (wall-clock seconds) |
+| Execution strategy | Sequential, alternating solvers; three repetitions each |
+
+#### Software environment
+
+| Component | Version |
+|---|---|
+| Python | 3.13.12 |
+| NumPy | 2.4.6 |
+| SciPy | 1.15.3 |
+| PyPardiso | 0.4.7 |
+| Intel MKL | 2026.2.2 |
+| Intel OpenMP | 2026.2.1 |
+| OpenSeesPy | 3.8.0.0 |
+| OpenSeesPy Linux package | 3.8.0.0 |
+| OpenSees engine | 3.8.0 |
+| Matplotlib | 3.11.2 |
+| PyYAML | 6.0.4 |
+| Pytest | 9.2.0 |
+
+The editable CSF installation reported by `pip freeze` references commit [`ef15e753d9666f3df48aa241148170202e37c40e`](https://github.com/giovanniboscu/continuous-section-field/commit/ef15e753d9666f3df48aa241148170202e37c40e). The working-tree status must be recorded separately as described in Section 5.1; the editable-install commit alone does not establish that all files were unmodified.
+
+#### Measured execution times
 
 | Repetition | CSF-CUF [s] | FEM3D [s] |
 |---|---:|---:|
-| 1 | 108.39 | 100.00 |
-| 2 | 107.58 | 100.75 |
-| 3 | 110.02 | 99.41 |
-| Median | **108.39** | **100.00** |
+| 1 | 104.84049330900052 | 111.37938210799985 |
+| 2 | 104.84366256500016 | 112.01469704900046 |
+| 3 | 104.98872380400007 | 111.57740071599983 |
+| Median | **104.84366256500016** | **111.57740071599983** |
 
-These are the recorded Linux measurements for the selected configurations. The CUF elapsed time is 8.39% higher. The historical Windows results in the original benchmark documentation use a different execution environment and should remain separate.
+The median CSF-CUF elapsed time is 6.03% lower than the FEM3D median. The nominal DOF counts are 12,483 and 93,555 respectively (86.66% reduction). These measurements replace the earlier Linux timing reference; historical Windows results remain separate.
+
+#### Resolved Python dependencies
+
+The complete `pip freeze` output for the recorded WSL2 environment is:
+
+```text
+contourpy==1.4.0
+-e git+https://github.com/giovanniboscu/continuous-section-field.git@ef15e753d9666f3df48aa241148170202e37c40e#egg=csfpy
+cycler==0.12.1
+fonttools==4.69.1
+iniconfig==2.3.1
+intel-cmplr-lib-ur==2026.2.1
+intel-openmp==2026.2.1
+kiwisolver==1.5.1
+matplotlib==3.11.2
+mkl==2026.2.2
+numpy==2.4.6
+openseespy==3.8.0.0
+openseespylinux==3.8.0.0
+packaging==26.4
+pillow==13.0.0
+pluggy==1.7.0
+Pygments==2.21.0
+pypardiso==0.4.7
+pyparsing==3.3.3
+pytest==9.2.0
+python-dateutil==4.0.0
+PyYAML==6.0.4
+scipy==1.15.3
+tbb==2023.2.0
+tcmlib==1.6.0
+tzdata==2026.6
+umf==1.2.0
+```
+
+This is the recorded environment, not a requirement to use these exact versions for every execution of the scenario.
 
 ## 6. Reproduction record and related documentation
 
