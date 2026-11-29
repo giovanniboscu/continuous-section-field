@@ -567,7 +567,7 @@ The following reference measurements were obtained on 29 November 2026 using `be
 | 1 |  65.76  |  113.15 |
 | 2 |  67.06 |  113.13 |
 | 3 |  65.71  |113.15 |
-| Median | ** 65.76** | **113.15** |
+| Median | **65.76** | **113.15** |
 
 The median CSF-CUF elapsed time is 6.03% lower than the FEM3D median. The nominal DOF counts are 12,483 and 93,555 respectively (86.66% reduction). These measurements replace the earlier Linux timing reference; historical Windows results remain separate.
 
