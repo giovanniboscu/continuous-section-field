@@ -1,14 +1,76 @@
-# Manual benchmark reproduction - Linux Bash
+# CSF-CUF / FEM3D I-shaped cantilever — Linux reproducibility workflow
 
-Execute the blocks individually, in order, reading the output before continuing. Use Bash on Linux, keep one shell active, and run the analyses sequentially. If a command fails, stop the workflow, read the error and correct it before executing the next block. These commands are intended for an ordinary interactive Bash session: they do not deliberately terminate the shell, and no global `set -e` setting is required. Do not repeat the fresh-run backup when resuming. The final models are **CSF–CUF N=6, p=12** and **FEM3D 80 × 6 × 6**. The transverse L9 expansion and FEM subdivisions are fixed numerical choices. The separate exploratory crossed h–p study is outside this workflow.
+**Revision 03 | Linux Bash | Direct execution first**
 
-This scenario must be inside the **complete `continuous-section-field` repository**, which supplies `src/csf` and the package installation files. The scenario ZIP alone is not an installable solver distribution. Use the source revision distributed with the benchmark and record the actual revision and environment below. The reference executions used Windows, Python 3.12.10 and an OpenSees engine reporting version 3.8.0. This Linux guide uses the same scientific configuration; numerical results should agree within appropriate numerical precision, rather than requiring byte-identical checkpoints across operating systems.
+This guide provides two independent ways to use the benchmark: execute the previously selected configurations directly, or reproduce the refinement studies that established their selection. All analysis commands are issued from `cuf/I-Shape_cantilever` in the complete `continuous-section-field` repository, with the intended Python environment active. Run the commands sequentially and stop on errors.
 
-These operations expand the seven scientific stages in the [complete workflow](CSF_CUF_FEM3D_Full_Reproducibility_Workflow_EN_v02.md).
+## 1. Selected configurations and direct execution
 
-## 0. Prepare the environment and a fresh run
+The following are the configurations selected for the original, unchanged physical problem. They share the CSF geometry and material model and the problem definition; neither solver reconstructs the physical model independently. The numerical discretizations are separate.
 
-### 0.1. Open the repository root and activate Python
+| Parameter | CSF-CUF | FEM3D (OpenSees) |
+|---|---|---|
+| Case file | `cases/convergence_h_v02/step_003.yaml` | `cases/convergence_p_v02/step_003.yaml` |
+| Longitudinal elements | 6 | 80 |
+| Longitudinal polynomial degree | 12 (Lagrange) | 1 (H8) |
+| Transverse approximation | L9, shared points | 6 × 6 subdivisions per CSF domain |
+| Longitudinal Gauss order | 15 | Native H8 quadrature |
+| CUF sectional Gauss order | 12 | Not applicable |
+| Selection evidence | Two consecutive displacement changes ≤ 0.5% in h-series | GCI 0.47775504%, triplet (40,60,80) |
+| H8 elements / nodes | Not applicable | 25,920 / 31,185 |
+
+The independent p-series also passes at N=10, p=4; that is not the selected CUF reference. The selection concerns the monitored displacement, with fixed transverse approximations.
+
+### 1.1. Run CSF-CUF directly
+
+```bash
+csf-cuf cases/convergence_h_v02/step_003.yaml
+```
+
+Output checkpoint:
+
+```text
+output/cuf_convergence/h_v02/step_003/csf_cuf_h_v02_step_003_eq1.cuf.npz
+```
+
+The case controls the output directory. Before rerunning, preserve any existing case output as described in Section 2.2, especially if it contains a convergence-study manifest. The direct CLI does not create or refresh the study runner's `step_manifest.json`.
+
+### 1.2. Run FEM3D directly
+
+```bash
+mkdir -p diagnostics/timing/linux
+
+python fem3d/run_opensees_csf.py \
+  cases/convergence_p_v02/step_003.yaml \
+  diagnostics/timing/linux/fem3d_80.npz \
+  --nx 80 --nu 6 --nv 6
+```
+
+The FEM3D case is the physical-problem entry point; its CUF-specific N and p do not control the H8 mesh. The driver samples material through CSF at each element's volumetric centroid and stores native OpenSees Gauss stresses. Use the native-stress driver supplied with this scenario. The output path is explicit; preserve an existing file before rerunning.
+
+```bash
+python -c "import numpy as np; f=np.load('diagnostics/timing/linux/fem3d_80.npz'); print(f['gauss_stress'].shape)"
+```
+
+Expected for the original mesh: `(25920, 8, 6)`.
+
+### 1.3. Choose the next step
+
+| Objective | Path |
+|---|---|
+| Run or modify one physical input without repeating refinement | Sections 1.1–1.2 (environment in Section 2) |
+| Compare displacement fields from the direct solutions | Section 4.1 |
+| Reproduce the convergence evidence | Section 3 |
+| Run the manifested sectional-action verification | Sections 3.2 and 4.2–4.3 |
+| Measure end-to-end solver execution times | Section 5 |
+
+For a new physical problem, the previously selected discretizations are useful starting configurations, not newly demonstrated convergence. If the physical model or load changes, solve both models again before comparing them. Both case files reference `problems/geometry_material_80pct_composite.yaml`, which references `models/i_shaped_taper80_l9_web3.yaml`. The existing adapters provide loads and constraints; the CSF APIs supply geometry and material. Change the common physical input rather than creating separate definitions for each solver.
+
+## 2. Linux environment and output management
+
+If the environment is not already installed, complete this section before Section 1.
+
+### 2.1. Open the repository root and activate Python
 
 Replace this path with your checkout location. Installation is performed from the repository root. Python 3.12 with virtual-environment support, Git (for a Git checkout), and GNU `time` (`/usr/bin/time`) must be available. On Debian/Ubuntu, the `time` package provides GNU `time`; the Python 3.12 and venv packages depend on the distribution release. Use a compatible Python 3.12 installation and do not change the system Python. The OpenSeesPy dependency is installed through the repository package declaration; the import check below verifies that its native Linux engine loads.
 
@@ -30,6 +92,7 @@ Install this checkout and the test runner:
 
 ```bash
 python -m pip install -e .
+pip install pypardiso
 ```
 
 ```bash
@@ -42,7 +105,7 @@ python -m pip check
 
 Installation uses the repository dependency declarations. This is not a frozen reconstruction of the author's environment: retain the resolved versions recorded below.
 
-### 0.2. Check interpreter and imports
+#### Check interpreter and imports
 
 ```bash
 python -c "import sys, csf, numpy, scipy, yaml, matplotlib; import openseespy.opensees as ops; print(sys.version); print(sys.executable); print(csf.__file__); print('OpenSees engine:', ops.version())"
@@ -56,34 +119,251 @@ cd cuf/I-Shape_cantilever && export MPLBACKEND=Agg
 
 All remaining commands use this scenario directory as their working directory. `MPLBACKEND=Agg` allows the plotting tools to save figures on a headless Linux system without opening a GUI.
 
-### 0.3. Preserve existing results before starting again
+### 2.2. Preserve results before a direct rerun or a new study
 
-Run this block **once at the start of a new reproduction**, before either solver. It moves existing outputs into a new backup directory without deleting them. If the checkout or supplied archive contains solved cases, this block preserves them. A fresh source-only checkout may contain no outputs. Do not run this block during a study you intend to resume.
+Only move the outputs you intend to regenerate. The following Bash block preserves the selected direct CUF directory and direct FEM3D checkpoint, if present. Run it before Section 1 when necessary; do not run it after solving unless preparing another run. It leaves all other study results untouched.
 
 ```bash
-backup_existing_results() {
-    local backup relative target
-    mkdir -p saved_results || return 1
-    backup=$(mktemp -d saved_results/reproduction_XXXXXXXX) || return 1
-    printf 'Backup: %s\n' "$backup"
-
-    for relative in output diagnostics fem3d/convergence_gci fem3d/solution_NTM_80.npz; do
-        if [ -e "$relative" ] || [ -L "$relative" ]; then
-            target="$backup/$relative"
-            mkdir -p "$(dirname "$target")" || return 1
-            mv -- "$relative" "$target" || return 1
-        fi
-    done
-    printf '%s\n' 'Backup completed.'
-}
-backup_existing_results
+backup=$(mktemp -d saved_direct_XXXXXXXX)
+for path in output/cuf_convergence/h_v02/step_003 diagnostics/timing/linux/fem3d_80.npz; do
+  if [ -e "$path" ]; then
+    mkdir -p "$backup/$(dirname "$path")" && mv -- "$path" "$backup/$path" || break
+  fi
+done
+printf 'Backup: %s\n' "$backup"
 ```
 
-The backup function stops on the first failed operation and returns a nonzero status without closing the shell. If it fails after moving any files, inspect the printed backup directory and the remaining original files before continuing; do not blindly repeat the backup.
+Check that the intended paths have been moved successfully before solving. Preserve input files and source revisions alongside any results that you intend to reuse.
 
-The CUF runner refuses to overwrite nonempty case directories. `--skip-completed` verifies saved hashes **and absolute input paths**. Use it to resume unchanged inputs at the same checkout location. Copied historical outputs remain evidence; moving them to another checkout does not make them a resumable new execution.
+### 2.3. Check the installed tools
 
-### 0.4. Record source and dependency versions (optional)
+```bash
+command -v csf-cuf
+python fem3d/run_opensees_csf.py --help
+python tools/compare_cuf_fem_displacements.py --help
+python tools/compare_cuf_fem3d_N_T_M.py --help
+```
+
+For the full workflow, check the FEM3D implementation tests with `python -m pytest -v fem3d`. The tests are software checks, separate from mesh convergence. The scenario must include the native-stress FEM3D driver, the v03 native-stress sectional postprocessor with `--sampling center`, and the existing CSF/CUF stress evaluator used by the matched comparator.
+
+## 3. Optional reproduction of the convergence studies
+
+These studies are independent of one another. They are not prerequisites for a direct calculation with an already selected configuration. For full reproduction, run both CUF refinement paths and the FEM3D GCI study. Keep the transverse approximations fixed.
+
+### 3.1. Prepare fresh study outputs
+
+If Section 1 has already been executed, preserve the direct CUF output before running the study. The study runner refuses unverified existing output directories. For a new full study (not a resume), move the CUF convergence tree to a backup; this leaves the direct FEM3D checkpoint in place.
+
+```bash
+if [ -d output/cuf_convergence ]; then
+  backup=$(mktemp -d saved_cuf_study_XXXXXXXX)
+  mv -- output/cuf_convergence "$backup/"
+fi
+```
+
+Do not repeat this block when resuming a verified study at the same checkout location. Check the required commands before solving:
+
+```bash
+python tools/run_cuf_h_study_v02.py --max-steps 3 --dry-run
+python tools/run_cuf_p_study_v02.py --max-steps 3 --dry-run
+python tools/converge_opensees_csf.py --help
+```
+
+### 3.2. Solve the CSF-CUF cases (longitudinal h and p series)
+
+The transverse L9 basis and physical CSF model remain unchanged.
+
+**h series:** first three solutions, `N = 2, 4, 6`; `p = 12` fixed. First solve N=2 and N=4:
+
+```bash
+python tools/run_cuf_h_study_v02.py --max-steps 2
+```
+
+Then validate and reuse those two completed cases while solving N=6:
+
+```bash
+python tools/run_cuf_h_study_v02.py --max-steps 3 --skip-completed
+```
+
+On a fresh run, the second command must report that steps 001 and 002 are skipped after verification and step 003 is solved. It creates the final CUF checkpoint and its manifest together. This checkpoint can be reused for the manifested post-processing in Section 4.
+
+**p series:** first three solutions, `p = 2, 3, 4`; `N = 10` fixed:
+
+```bash
+python tools/run_cuf_p_study_v02.py --max-steps 3
+```
+
+These scripts write checkpoint/response/manifest records to case-defined paths under `output/cuf_convergence/` and execution reports under `diagnostics/`. Run the h and p commands sequentially. They do not use FEM3D.
+
+For an interrupted run at the **same resolved project location**, `--skip-completed` reuses only outputs whose manifest, absolute input paths and hashes match the current inputs. It cannot generally resume archived outputs copied from another computer or directory. If a partially written or unverified directory blocks a rerun, preserve it outside the active output tree and rerun that case through the study runner. Do not edit hashes or bypass manifest checks.
+
+### 3.3. Check independent CSF-CUF longitudinal convergence
+
+```bash
+python tools/check_cuf_longitudinal_convergence.py \
+  --input output/cuf_convergence \
+  --cases cases \
+  --tolerance-pct 0.5 \
+  --point 1000 -33 35
+```
+
+The program verifies six checkpoint/response pairs in a clean three-step-per-series run against their saved SHA-256 provenance and computes consecutive **CUF-to-CUF** changes of the vertical displacement at the fixed physical point `P = (1000, -33, 35) mm`. The study rule requires **two consecutive relative changes no greater than 0.5%**, applied separately to h and p series. It is a **displacement stabilization criterion**, not an estimate of convergence of the entire stress field.
+
+Previously observed first passing configurations (reference values, to be checked on the new run):
+
+| Study | First two-increment pass | Tip displacement u_z(P) |
+|---|---|---:|
+| h, p=12 fixed | N=6 | -80.41228828343 mm |
+| p, N=10 fixed | p=4 | -80.34557893125 mm |
+
+Check that the new report identifies these first passing configurations. If it does not, investigate the inputs and results before continuing with the final benchmark comparisons.
+
+Use **N = 6, p = 12**, the first passing h-series configuration, for every final CUF comparison. Its case is `cases/convergence_h_v02/step_003.yaml`. The p-series result (N=10, p=4) is a separate refinement-path result, not the final reference. Do not combine the independently selected N and p without solving that combination. The fixed L9 basis is a prescribed numerical choice. The selected solution does not establish joint h–p optimality or transverse convergence.
+
+Output: `diagnostics/cuf_longitudinal_convergence/<dataset-hash>/` with `h_series.csv`, `p_series.csv`, `convergence_h.png`, `convergence_p.png`, the Markdown report, and `provenance.json`.
+
+### 3.4. Solve FEM3D and perform its independent GCI study
+
+Use the GCI orchestrator with the **native-stress OpenSees driver**:
+
+```bash
+python tools/converge_opensees_csf.py \
+  cases/convergence_p_v02/step_003.yaml \
+  --driver fem3d/run_opensees_csf.py \
+  --method gci \
+  --nx 20 40 60 80 100 125 \
+  --nu 6 --nv 6 \
+  --point 1000 -33 35 \
+  --tolerance-pct 0.5 \
+  --run-all \
+  --output-root fem3d/convergence_gci
+```
+
+This generates **a new uniquely numbered** `fem3d/convergence_gci/run_NNNN/` directory and a `convergence_result.json`. The GCI is computed from three FEM3D mesh levels based on the displacement `u_z(P)`; transverse H8 subdivisions per CSF domain are fixed at `nu=6`, `nv=6`. The 0.5% threshold is study-specific. The Richardson/GCI estimate **assumes** asymptotic behavior; the script does not independently verify that regime and does not certify stress-field convergence.
+
+The final benchmark study selected `80 x 6 x 6` (25,920 H8 elements) with GCI `0.47775504%`, observed order 1.8328233, triplet (40,60,80), and u_z(P) = -80.1231155666 mm; **do not hard-code this result** for the clean replication.
+
+#### Select the FEM3D checkpoint from this run
+
+Use the **actual new run directory printed by the GCI program**. For example, if it reports `run_0001`, set:
+
+```bash
+GCI_RUN=fem3d/convergence_gci/run_0001
+```
+
+Do not automatically assume the new run number is `0001` if the directory is not empty.
+
+Then extract and validate the selected checkpoint, using the actual fields in `convergence_result.json`:
+
+```bash
+FEM_NPZ=$(python - "$GCI_RUN" <<'PY'
+import json
+import sys
+from pathlib import Path
+import numpy as np
+
+run = Path(sys.argv[1]).resolve()
+d = json.loads((run / 'convergence_result.json').read_text(encoding='utf-8'))
+if (d.get('method') != 'gci'
+        or d.get('status') != 'gci_selection_criterion_met'
+        or d.get('gci_selection_criterion_met') is not True):
+    raise SystemExit('The GCI study did not select an eligible mesh.')
+step = d.get('selected_step')
+if type(step) is not int or step < 1:
+    raise SystemExit('Invalid selected_step in GCI result.')
+checkpoint = run / f'step_{step:03d}' / 'solution.npz'
+if not checkpoint.is_file():
+    raise SystemExit(f'Missing selected checkpoint: {checkpoint}')
+with np.load(checkpoint, allow_pickle=False) as f:
+    if 'gauss_stress' not in f:
+        raise SystemExit('Selected checkpoint lacks native OpenSees gauss_stress.')
+    if not np.isfinite(f['gauss_stress']).all():
+        raise SystemExit('Nonfinite native OpenSees Gauss stresses.')
+    if 'mesh_divisions' not in f or list(map(int, f['mesh_divisions'])) != d.get('selected_mesh_divisions'):
+        raise SystemExit('Selected checkpoint and GCI mesh do not agree.')
+print(checkpoint)
+PY
+)
+
+echo "Selected native-stress FEM3D checkpoint: $FEM_NPZ"
+```
+
+The saved native stresses are the eight six-component OpenSees Gauss stresses per H8 element. Save the original `convergence_result.json`, `manifest.json` and selected NPZ, including their checksums, as the FEM3D study evidence.
+
+## 4. Comparison and post-processing
+
+No solver is rerun in this section. For the direct-execution path, select the direct FEM3D file (skip this assignment if using the GCI-selected checkpoint):
+
+```bash
+FEM_NPZ=diagnostics/timing/linux/fem3d_80.npz
+```
+
+For the full convergence path, keep the `FEM_NPZ` selected in Section 3.4 (or explicitly select the separately solved direct reference after confirming the mesh selection). The CUF checkpoint path is the same for the direct and study paths; its provenance differs. The displacement comparator supports direct solutions, but the supplied sectional-action tools require a CUF study manifest. For those tools use the manifested h-series result from Section 3.2, not a direct checkpoint with an old or fabricated manifest. Do not bypass the validation or copy manifests between solves. If only the manifested CUF result is needed, run `python tools/run_cuf_h_study_v02.py --max-steps 3` after preparing fresh study outputs; a p-series or FEM3D GCI rerun is not required for this purpose.
+
+### 4.1. Compare the three-dimensional displacement fields
+
+```bash
+python tools/compare_cuf_fem_displacements.py \
+  --case cases/convergence_h_v02/step_003.yaml \
+  --cuf output/cuf_convergence/h_v02/step_003/csf_cuf_h_v02_step_003_eq1.cuf.npz \
+  --fem3d "$FEM_NPZ" \
+  --fem-reference-case-name csf_cuf_p_v02_step_003 \
+  --sampling both
+```
+
+This postprocessor compares all three displacement components at identical physical coordinates: 25,920 element centers and 31,185 nodes. No clamp exclusion is applied. Retain the generated `summary.md`, `summary.json`, CSV/NPZ files and figures under the displacement comparison output directory. The relative vector L2 differences are 0.3583452% (centers), 0.3604194% (nodes) and 0.358272% (volume-weighted centers). These are historical reference discrepancies, not errors against an exact solution. Recompute them for the current inputs.
+
+### 4.2. Recover sectional actions separately (optional diagnostic)
+
+```bash
+python tools/plot_cuf_N_T_M_from_npz.py --case cases/convergence_h_v02/step_003.yaml --points 20
+python tools/plot_fem3d_N_T_M_from_npz.py --case cases/convergence_p_v02/step_003.yaml --fem-npz "$FEM_NPZ" --sampling center --points 20
+```
+
+CUF evaluates stress from its solved displacement field using the existing stress evaluator and CSF constitutive and sectional providers. FEM3D uses the arithmetic mean of the eight native OpenSees Gauss stresses per H8 cell (P0 recovery), not a native center-point stress. The standalone CUF sampling need not coincide with FEM3D centers; use the next stage for matched sections. Neither solver is rerun.
+
+### 4.3. Compare N, Tz and My at matched sections
+
+```bash
+python tools/compare_cuf_fem3d_N_T_M.py \
+  --cuf-case cases/convergence_h_v02/step_003.yaml \
+  --fem-case cases/convergence_p_v02/step_003.yaml \
+  --fem-npz "$FEM_NPZ" \
+  --points 20 --exclude-start-mm 100 \
+  --output-dir diagnostics/cuf_fem3d_N_T_M_exclude100
+```
+
+Then evaluate the 200 mm cutoff in a separate output directory:
+
+```bash
+python tools/compare_cuf_fem3d_N_T_M.py \
+  --cuf-case cases/convergence_h_v02/step_003.yaml \
+  --fem-case cases/convergence_p_v02/step_003.yaml \
+  --fem-npz "$FEM_NPZ" \
+  --points 20 --exclude-start-mm 200 \
+  --output-dir diagnostics/cuf_fem3d_N_T_M_exclude200
+```
+
+The 20 physical stations are x = 6.25 + 50k mm (k=0,...,19). The cutoffs affect only the quantitative evaluation: 18 and 16 stations respectively. They are not established physical bounds of the clamp-affected region. Its extent is reserved for future work. Retain the complete plots and CSV, the evaluated CSV, comparison report and provenance, including the native FEM3D center subdirectory.
+
+### 4.4. Higher-resolution sectional diagnostic (optional)
+
+The later longitudinal h-p investigation uses 80 sections instead of 20. This does not change the solver or stress recovery, and is separate from the original 20-section reproduction. It gives 72 evaluated sections after excluding the first 100 mm, for the original mesh.
+
+```bash
+python tools/compare_cuf_fem3d_N_T_M.py \
+  --cuf-case cases/convergence_h_v02/step_003.yaml \
+  --fem-case cases/convergence_p_v02/step_003.yaml \
+  --fem-npz "$FEM_NPZ" \
+  --points 80 --exclude-start-mm 100 \
+  --output-dir diagnostics/NTM_80_sections/N6_p12
+```
+
+## 5. Computational performance on Linux
+
+Measure the same direct CLI commands as in Section 1, not the convergence orchestrators. Use GNU `/usr/bin/time`, record elapsed wall-clock seconds and run one solver at a time with unchanged thread settings. Preserve any existing CUF study output before timing, since the direct command writes to the case-defined path. Keep manifested output outside the active path while timing; restore it only after archiving the direct results if further manifested verification is needed.
+
+### 5.1. Record source and dependency versions
 
 ```bash
 mkdir -p diagnostics/reproducibility
@@ -109,201 +389,63 @@ git -C ../.. status --short > ./diagnostics/reproducibility/source-status.txt
 
 If source files are modified or untracked, retain those actual files with the run: a commit identifier alone does not identify an uncommitted working tree. The historical scenario archive does not contain a complete dependency lock or the full CSF repository commit; they cannot be inferred from output hashes.
 
-### 0.5. Check the requested cases and FEM contracts
+### 5.2. Measure the direct commands
 
 ```bash
-python ./tools/run_cuf_h_study_v02.py --max-steps 3 --dry-run
+mkdir -p diagnostics/timing/linux
+
+LC_ALL=C /usr/bin/time -f '%e' \
+  -o diagnostics/timing/linux/cuf-seconds.txt \
+  csf-cuf cases/convergence_h_v02/step_003.yaml
 ```
 
 ```bash
-python ./tools/run_cuf_p_study_v02.py --max-steps 3 --dry-run
+LC_ALL=C /usr/bin/time -f '%e' \
+  -o diagnostics/timing/linux/fem3d-seconds.txt \
+  python fem3d/run_opensees_csf.py \
+    cases/convergence_p_v02/step_003.yaml \
+    diagnostics/timing/linux/fem3d_80.npz \
+    --nx 80 --nu 6 --nv 6
 ```
-
-These commands validate the three requested cases in each series; they do not solve the model. The complete prepared schedules contain eight h cases and eleven p cases.
 
 ```bash
-python -m pytest -v fem3d
+cat diagnostics/timing/linux/cuf-seconds.txt
+cat diagnostics/timing/linux/fem3d-seconds.txt
 ```
 
-The supplied suite contains 15 tests. These are software checks; the refinement studies below assess the monitored displacement separately.
+For three repetitions, use distinct timing filenames (e.g. `cuf-seconds-1.txt` through `cuf-seconds-3.txt` and corresponding FEM3D files), preserving checkpoints before each repeated direct solve. Record the median. The measured time includes initialization, assembly, solution and ordinary output writing; external comparisons and convergence studies are excluded.
 
-## 1. Run the first two h cases
+### 5.3. Recorded Linux timing reference
 
-This solves N=2 and N=4, with p=12 fixed. The output directories must be fresh.
+| Repetition | CSF-CUF [s] | FEM3D [s] |
+|---|---:|---:|
+| 1 | 108.39 | 100.00 |
+| 2 | 107.58 | 100.75 |
+| 3 | 110.02 | 99.41 |
+| Median | **108.39** | **100.00** |
 
-```bash
-python ./tools/run_cuf_h_study_v02.py --max-steps 2
-```
+These are the recorded Linux measurements for the selected configurations. The CUF elapsed time is 8.39% higher. The historical Windows results in the original benchmark documentation use a different execution environment and should remain separate.
 
-## 2. Solve and time the third h case
+## 6. Reproduction record and related documentation
 
-The runner verifies and skips the two completed cases, then solves **N=6, p=12** and writes its checkpoint, response and matching manifest.
+| Path | Evidence to retain |
+|---|---|
+| Direct execution | Case and physical inputs, CUF and FEM3D checkpoints, runtime and revision |
+| CUF convergence (optional) | Three h and three p solutions, responses, manifests and independent stabilization report |
+| FEM3D convergence (optional) | GCI run manifest, convergence result and selected native-stress checkpoint |
+| Post-processing | Displacement summaries, paired data, plots, sectional CSVs, reports and provenance |
+| Performance (optional) | Individual wall-clock times and median, source and environment information |
 
-```bash
-TIMEFORMAT='%R'
-{ time python ./tools/run_cuf_h_study_v02.py --max-steps 3 --skip-completed 2>&1; } 2> diagnostics/reproducibility/cuf-h003-orchestrated-seconds.txt
-```
+Archive the source revision, dependency versions, model, problem, numerical cases and adapters. Keep old outputs separate from new ones. Numerical reproducibility does not require bitwise identical outputs across operating systems.
 
-Check that the console says `SKIP` for steps 1 and 2 and `solve step 003` for step 3. If step 3 is also skipped, this is not a solve-time measurement. GNU `time` records elapsed wall-clock seconds (not CPU time) directly in the indicated text file and leaves solver output visible. The new timing includes runner validation and report writing. The archived **134.3671455 s** was measured with a direct `csf-cuf` execution and remains a separate timing protocol.
+Related documents in this directory:
 
-Read the recorded elapsed seconds:
+- [Benchmark results and traceability](CSF_CUF_FEM3D_Benchmark_Results.md)
+- [FEM3D implementation review](FEM3D_REVIEW_EN.md)
+- [CUF longitudinal convergence method](CSF_CUF_Longitudinal_Convergence_Method.md)
+- [FEM3D GCI method](README_FEM3D_GCI_ASME_VV10_1.md)
+- [Displacement verification methodology](CSF_CUF_FEM3D_Displacement_Verification_Methodology_Paper.md)
+- [Sectional action comparison method](CSF_CUF_FEM3D_Sectional_Action_Comparison_Method.md)
+- [Native FEM3D section resultants](FEM3D_NATIVE_SECTION_RESULTANTS.md)
 
-```bash
-cat diagnostics/reproducibility/cuf-h003-orchestrated-seconds.txt
-```
-
-Use this manifested N=6 checkpoint for the comparisons. A direct solver rerun into the same output directory may change the checkpoint or response without updating `step_manifest.json`; it is not part of this sequence.
-
-## 3. Run the three p cases
-
-N=10 remains fixed; p=2,3,4. This is an independent refinement path.
-
-```bash
-python ./tools/run_cuf_p_study_v02.py --max-steps 3
-```
-
-## 4. Verify CUF longitudinal stabilization
-
-```bash
-python ./tools/check_cuf_longitudinal_convergence.py \
-  --input ./output/cuf_convergence \
-  --cases ./cases \
-  --tolerance-pct 0.5 \
-  --point 1000 -33 35
-```
-
-Read the printed first passing configurations and generated report. The checker validates data and reports stabilization; exit code zero alone does not mean that the threshold was met. Expected selections are **h: N=6, p=12** and **p: N=10, p=4**. Investigate a different selection before proceeding. The benchmark uses the h result; the two paths do not establish the uncomputed combination N=6, p=4.
-
-## 5. Run the six-mesh FEM3D GCI study
-
-The p-series case supplies the shared physical problem. Its CUF N and p do not set the H8 mesh.
-
-```bash
-python ./tools/converge_opensees_csf.py \
-  ./cases/convergence_p_v02/step_003.yaml \
-  --driver ./fem3d/run_opensees_csf.py \
-  --method gci \
-  --nx 20 40 60 80 100 125 \
-  --nu 6 --nv 6 \
-  --point 1000 -33 35 \
-  --tolerance-pct 0.5 \
-  --run-all \
-  --output-root ./fem3d/convergence_gci
-```
-
-## 6. Inspect the new GCI selection
-
-With the sequential execution above, the newest numbered directory is the run just printed. The following read-only Python command (using the standard library, no extra dependency) prints its selection and checks the recorded mesh. Confirm that its path agrees with the console output. If validation fails, only the Python process terminates with an error; the Bash session remains open.
-
-```bash
-python ./tools/inspect_fem3d_gci.py --expected-mesh 80 6 6
-```
-
-```
-============================================================
-FEM3D - GCI MESH SELECTION
-============================================================
-Run directory       : fem3d/convergence_gci/run_0001
-Selected mesh       : 80x6x6
-Selected step       : 4
-Estimated GCI       : 0.47775504 %
-Asymptotic regime   : Not assessed
-Selection criterion : PASSED
-Expected mesh       : 80 x 6 x 6
-Reference mesh      : MATCHED
-------------------------------------------------------------
-Selected checkpoint:
-fem3d/convergence_gci/run_0001/step_004/solution.npz
-============================================================
-Report inspection only; the GCI is not recomputed.
-Mesh selection alone does not establish asymptotic convergence.
-```
-
-
-Expected: **80 × 6 × 6**, step 4, GCI approximately **0.47775504%**, triplet (40,60,80). The regime remains `not_assessed`; selection does not certify transverse or stress-field convergence. Preserve the run's reports and selected checkpoint.
-
-## 7. Solve and time the final FEM3D case
-
-```bash
-TIMEFORMAT='%R'
-{ time python ./fem3d/run_opensees_csf.py \
-  ./cases/convergence_p_v02/step_003.yaml \
-  ./fem3d/solution_NTM_80.npz \
-  --nx 80 --nu 6 --nv 6 2>&1; } 2> diagnostics/reproducibility/fem80-direct-seconds.txt
-```
-
-Expected: 25,920 H8 elements and 31,185 nodes. The archived direct-command time is **60.807686 s**. GNU `time` writes the elapsed seconds to the file shown below. Do not expect the timing to equal a measurement on another machine or operating system.
-
-Read the recorded elapsed seconds:
-
-```bash
-cat diagnostics/reproducibility/fem80-direct-seconds.txt
-```
-
-## 8. Compare displacement fields
-
-```bash
-python ./tools/compare_cuf_fem_displacements.py \
-  --case ./cases/convergence_h_v02/step_003.yaml \
-  --cuf ./output/cuf_convergence/h_v02/step_003/csf_cuf_h_v02_step_003_eq1.cuf.npz \
-  --fem3d ./fem3d/solution_NTM_80.npz \
-  --fem-reference-case-name csf_cuf_p_v02_step_003 \
-  --sampling both
-```
-
-Expected vector relative L2 differences: approximately 0.3583452% at centers, 0.3604194% at nodes and 0.358272% for volume-weighted centers. No clamp exclusion is applied. Results are written under `diagnostics/displacement_comparison/`.
-
-## 9. Recover CUF sectional actions (optional)
-
-This standalone diagnostic is not needed by the matched comparison.
-
-```bash
-python ./tools/plot_cuf_N_T_M_from_npz.py \
-  --case ./cases/convergence_h_v02/step_003.yaml \
-  --points 20
-```
-
-## 10. Recover FEM3D sectional actions (optional)
-
-Use `center` for the same recovery method as the matched comparison: the arithmetic mean of the eight native Gauss stresses per H8 cell.
-
-```bash
-python ./tools/plot_fem3d_N_T_M_from_npz.py \
-  --case ./cases/convergence_p_v02/step_003.yaml \
-  --fem-npz ./fem3d/solution_NTM_80.npz \
-  --sampling center --points 20
-```
-
-## 11. Compare N, Tz and My - exclude 100 mm
-
-```bash
-python ./tools/compare_cuf_fem3d_N_T_M.py \
-  --cuf-case ./cases/convergence_h_v02/step_003.yaml \
-  --fem-case ./cases/convergence_p_v02/step_003.yaml \
-  --fem-npz ./fem3d/solution_NTM_80.npz \
-  --points 20 \
-  --exclude-start-mm 100 \
-  --output-dir ./diagnostics/cuf_fem3d_N_T_M_exclude100
-```
-
-Expected: 18 of 20 sections enter the quantitative statistics. Full diagrams and the complete CSV retain all 20 sections.
-
-## 12. Compare N, Tz and My - exclude 200 mm
-
-```bash
-python ./tools/compare_cuf_fem3d_N_T_M.py \
-  --cuf-case ./cases/convergence_h_v02/step_003.yaml \
-  --fem-case ./cases/convergence_p_v02/step_003.yaml \
-  --fem-npz ./fem3d/solution_NTM_80.npz \
-  --points 20 \
-  --exclude-start-mm 200 \
-  --output-dir ./diagnostics/cuf_fem3d_N_T_M_exclude200
-```
-
-Expected: 16 of 20 sections enter the statistics. Both 100 mm and 200 mm are declared evaluation cutoffs, not proven physical limits of the clamp disturbance. Its physical extent is outside this benchmark. The two output directories preserve both evaluations.
-
-## 13. Preserve the reproduction record
-
-Retain the six CUF checkpoints with their responses and manifests, CUF stabilization report, full FEM GCI run, final FEM checkpoint, displacement comparison, both matched sectional-action comparisons, and `diagnostics/reproducibility/`. Preserve source/model/problem/case/adapter files with the recorded revision. Keep original reference results in `saved_results/` separate from the new run.
-
-Steps 8–12 only postprocess solved results. No solver is rerun there. The [benchmark results](CSF_CUF_FEM3D_Benchmark_Results.md) give the reference values and file identities; the [complete workflow](CSF_CUF_FEM3D_Full_Reproducibility_Workflow_EN_v02.md) explains the seven scientific stages and their limits.
+The exploratory crossed h-p study remains separate. The present workflow includes the original displacement and sectional-action checks; exterior-surface traction/stress comparisons and local field maps are not part of the original reproduction procedure.
