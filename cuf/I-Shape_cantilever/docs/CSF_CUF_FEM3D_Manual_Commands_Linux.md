@@ -1,4 +1,4 @@
-# CSF-CUF / FEM3D I-shaped cantilever — Linux reproducibility workflow
+# CSF-CUF / FEM3D I-shaped cantilever - Linux reproducibility workflow
 
 **Revision 06 | Linux Bash | Direct execution first**
 
@@ -390,8 +390,8 @@ No solver is rerun in this section. Use the checkpoint selected by the execution
 
 | Execution path | FEM3D checkpoint selection |
 |---|---|
-| A — Direct execution | Section 1.2 sets `FEM_NPZ` to `diagnostics/timing/linux/fem3d_80.npz` after the direct solve. |
-| B — GCI convergence study | Section 3.4 sets `FEM_NPZ` to the verified checkpoint in the actual GCI run directory. For the original benchmark in `run_0001`, this is `fem3d/convergence_gci/run_0001/step_004/solution.npz`. |
+| A - Direct execution | Section 1.2 sets `FEM_NPZ` to `diagnostics/timing/linux/fem3d_80.npz` after the direct solve. |
+| B - GCI convergence study | Section 3.4 sets `FEM_NPZ` to the verified checkpoint in the actual GCI run directory. For the original benchmark in `run_0001`, this is `fem3d/convergence_gci/run_0001/step_004/solution.npz`. |
 
 **Choose one path.** If you completed Path B, do not execute the assignment in Section 1.2 again. The example GCI path above is not a default: the run number and selected step may differ. If you opened a new Bash session, repeat only the checkpoint selection and inspection in the relevant section (1.2 or 3.4), not the solver command.
 
