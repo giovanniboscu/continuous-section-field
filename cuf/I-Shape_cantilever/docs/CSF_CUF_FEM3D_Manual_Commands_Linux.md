@@ -509,33 +509,8 @@ git -C ../.. status --short > ./diagnostics/reproducibility/source-status.txt
 
 If source files are modified or untracked, retain those actual files with the run: a commit identifier alone does not identify an uncommitted working tree. The historical scenario archive does not contain a complete dependency lock or the full CSF repository commit; they cannot be inferred from output hashes.
 
-### 5.2. Measure the direct commands
 
-```bash
-mkdir -p diagnostics/timing/linux
-
-LC_ALL=C /usr/bin/time -f '%e' \
-  -o diagnostics/timing/linux/cuf-seconds.txt \
-  csf-cuf cases/convergence_h_v02/step_003.yaml
-```
-
-```bash
-LC_ALL=C /usr/bin/time -f '%e' \
-  -o diagnostics/timing/linux/fem3d-seconds.txt \
-  python fem3d/run_opensees_csf.py \
-    cases/convergence_p_v02/step_003.yaml \
-    diagnostics/timing/linux/fem3d_80.npz \
-    --nx 80 --nu 6 --nv 6
-```
-
-```bash
-cat diagnostics/timing/linux/cuf-seconds.txt
-cat diagnostics/timing/linux/fem3d-seconds.txt
-```
-
-For three repetitions, use distinct timing filenames (e.g. `cuf-seconds-1.txt` through `cuf-seconds-3.txt` and corresponding FEM3D files), preserving checkpoints before each repeated direct solve. Record the median. The measured time includes initialization, assembly, solution and ordinary output writing; external comparisons and convergence studies are excluded.
-
-### 5.3. Repeatable cross-platform timing benchmark
+### 5.2. Repeatable cross-platform timing benchmark
 
 For the standard three-repetition benchmark, use the existing `tools/benchmark_timing.py` script from the scenario directory:
 
@@ -584,16 +559,15 @@ The following reference measurements were obtained on 29 November 2026 using `be
 | PyYAML | 6.0.4 |
 | Pytest | 9.2.0 |
 
-The editable CSF installation reported by `pip freeze` references commit [`ef15e753d9666f3df48aa241148170202e37c40e`](https://github.com/giovanniboscu/continuous-section-field/commit/ef15e753d9666f3df48aa241148170202e37c40e). The working-tree status must be recorded separately as described in Section 5.1; the editable-install commit alone does not establish that all files were unmodified.
 
 #### Measured execution times
 
 | Repetition | CSF-CUF [s] | FEM3D [s] |
 |---|---:|---:|
-| 1 | 104.84049330900052 | 111.37938210799985 |
-| 2 | 104.84366256500016 | 112.01469704900046 |
-| 3 | 104.98872380400007 | 111.57740071599983 |
-| Median | **104.84366256500016** | **111.57740071599983** |
+| 1 |  65.76  |  113.15 |
+| 2 |  67.06 |  113.13 |
+| 3 |  65.71  |113.15 |
+| Median | ** 65.76** | **113.15** |
 
 The median CSF-CUF elapsed time is 6.03% lower than the FEM3D median. The nominal DOF counts are 12,483 and 93,555 respectively (86.66% reduction). These measurements replace the earlier Linux timing reference; historical Windows results remain separate.
 
