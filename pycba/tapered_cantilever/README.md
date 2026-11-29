@@ -1,7 +1,5 @@
 # Analysis of Non-Prismatic Beams with Variable Geometry and Material Properties Using PyCBA and CSF
 
-**Version 0.1 - First review draft · 27 November 2026**
-
 ## Introduction and purpose
 
 This tutorial combines Continuous Section Field (CSF) and PyCBA 1.0.2 to analyse beams with longitudinally varying geometry and material properties. Neither library is modified, CSF is not a mandatory PyCBA dependency, and CUF is not involved.
