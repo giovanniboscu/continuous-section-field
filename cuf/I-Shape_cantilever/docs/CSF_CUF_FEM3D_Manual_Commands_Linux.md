@@ -290,6 +290,43 @@ echo "Selected native-stress FEM3D checkpoint: $FEM_NPZ"
 
 The saved native stresses are the eight six-component OpenSees Gauss stresses per H8 element. Save the original `convergence_result.json`, `manifest.json` and selected NPZ, including their checksums, as the FEM3D study evidence.
 
+
+### Selection and verification of the converged FEM3D checkpoint
+
+After completing the GCI convergence study, the FEM3D checkpoint selected by the convergence procedure must be identified and verified before being used in subsequent comparisons with CSF–CUF.
+
+The following command reads `convergence_result.json` and performs the checks listed below.
+
+| Verification | Acceptance condition | Purpose |
+|---|---|---|
+| Convergence method | `method == "gci"` | Ensures that the checkpoint was selected through the GCI procedure. |
+| Convergence status | `status == "gci_selection_criterion_met"` | Confirms that the convergence procedure reports a successful mesh selection. |
+| Selection criterion | `gci_selection_criterion_met == True` | Confirms that the prescribed GCI selection criterion has been satisfied. |
+| Selected step | Positive integer | Identifies the selected mesh refinement step. |
+| Checkpoint availability | `solution.npz` exists | Ensures that the numerical solution is available for post-processing. |
+| Native stress availability | `gauss_stress` exists in the checkpoint | Ensures that the checkpoint contains the stress data required by the native-stress recovery procedure. |
+| Stress data validity | All stored stress values are finite | Rejects stress arrays containing NaN or infinite values. |
+| Mesh consistency | Stored mesh divisions match `selected_mesh_divisions` | Ensures consistency between the checkpoint and the mesh selected by the GCI procedure. |
+
+If any of these conditions is not satisfied, the Python command terminates with an error.
+
+If all conditions are satisfied, the absolute path of the selected FEM3D checkpoint is returned and assigned to the shell variable `FEM_NPZ`.
+
+For the original benchmark, the selected mesh is expected to have the following characteristics:
+
+| Parameter | Value |
+|---|---:|
+| Longitudinal divisions | 80 |
+| Transverse divisions | 6 × 6 |
+| H8 elements | 25,920 |
+| Nodes | 31,185 |
+| GCI | 0.4778% |
+
+This procedure verifies the availability and consistency of the selected checkpoint. It does not independently recompute the GCI or assess the convergence of the complete stress field.
+
+The verified checkpoint can subsequently be used for displacement comparisons, sectional resultant integration and stress-field post-processing.
+
+
 ## 4. Comparison and post-processing
 
 No solver is rerun in this section. For the direct-execution path, select the direct FEM3D file (skip this assignment if using the GCI-selected checkpoint):
