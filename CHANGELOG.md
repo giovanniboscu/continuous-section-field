@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.1
+
+* Significantly improved CSF-CUF computational performance through optimized sectional integration and element assembly.
+* Introduced compiled basis-factor evaluation and batched sectional coefficient computation.
+* Reduced redundant polynomial evaluations and coefficient lookups during stiffness matrix assembly.
+* Optimized Lagrange L9 and Scaled Lagrange transverse expansion evaluations.
+* Preserved the mathematical formulation, numerical integration schemes, and discretization settings.
+* Verified bitwise-identical stiffness matrices, right-hand-side vectors, and numerical solutions across regression benchmarks.
+* Extended FEM3D post-processing to support native OpenSees stdBrick Gauss-point stresses and exported material sampling centroids.
+* Verified numerical and performance reproducibility through a fresh GitHub clone and an independent Python environment.
+* Validated the optimized solver against FEM3D, demonstrating a substantial computational performance improvement for the variable-section I-shaped cantilever benchmark.
+
 ## v0.3.0
 
 * Added CSF-CUF C-shaped beam benchmarks with FEM3D comparisons and displacement, strain, and stress results.
