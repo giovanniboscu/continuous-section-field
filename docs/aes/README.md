@@ -1,4 +1,4 @@
-# DRAFT preprint
+
 # Continuous Section Field for Non-Prismatic Members with Decoupled Geometry and Material Participation
 
 ## Abstract
