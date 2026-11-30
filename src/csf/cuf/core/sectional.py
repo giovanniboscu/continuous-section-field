@@ -133,6 +133,8 @@ class SectionalCoefficientProvider:
         self._J_matrix_family_cache = {}
         self._fast_J_batch_signatures = None
         self._fast_J_batch_plan = None
+        self._pair_family_layout = None
+        self._pair_family_views = {}
         self._matrix_basis_plan_cache = {}
         self._J_matrix_family_hits = 0
         self._J_matrix_family_misses = 0
@@ -699,6 +701,8 @@ class SectionalCoefficientProvider:
         self._J_matrix_family_cache.clear()
         self._fast_J_batch_signatures = None
         self._fast_J_batch_plan = None
+        self._pair_family_layout = None
+        self._pair_family_views = {}
         self._matrix_basis_plan_cache.clear()
         self._J_matrix_family_hits = 0
         self._J_matrix_family_misses = 0
@@ -953,7 +957,9 @@ class SectionalCoefficientProvider:
             compiled = None
 
             if (
-                derivative != "x"
+                (derivative != "x" or getattr(
+                    self.basis, "supports_compiled_longitudinal_factors", False
+                ))
                 and hasattr(self.basis, "compile_factors")
             ):
                 factor_keys = tuple(
@@ -1171,6 +1177,7 @@ class SectionalCoefficientProvider:
             reference_totals=totals,
         )
 
+        self._pair_family_views.pop(x, None)
         for family_key, matrix in totals.items():
             self._J_matrix_family_cache[family_key] = matrix
 
@@ -1214,6 +1221,48 @@ class SectionalCoefficientProvider:
             self._matrix_family_value(resolved[(dt, ds, m, n)], tau, trial)
             for tau, trial, dt, ds, m, n in self._fast_J_batch_plan
         )
+
+    def J_pair_batch(self, *, x, tau, s, families, signatures=None):
+        """Read ordered J families for one pair, preserving scalar fallback.
+
+        ``families`` is an immutable tuple of (dt, ds, m, n) descriptors.
+        Retain only one layout of references to existing matrices, by exact x.
+        No additional coefficient arrays or numerical integrations are created
+        by the fast path.  The first request uses the public J_batch pathway.
+        """
+        families = tuple(families)
+        x = float(x)
+        tau, s = int(tau), int(s)
+        def fallback():
+            requested = signatures if signatures is not None else tuple(
+                (tau, dt, s, ds, m, n) for dt, ds, m, n in families
+            )
+            return self.J_batch(x=x, signatures=requested)
+        if (not families or not self.cache_enabled or self._J_cache
+                or not hasattr(self.integrator, "quadrature_points")
+                or type(self).J_batch is not SectionalCoefficientProvider.J_batch
+                or not np.isfinite(x)):
+            return fallback()
+        if families is not self._pair_family_layout:
+            if families != self._pair_family_layout:
+                self._pair_family_views.clear()
+            self._pair_family_layout = families
+        matrices = self._pair_family_views.get(x)
+        if matrices is None:
+            values = fallback()
+            if not self._J_cache:
+                keys = tuple((x, dt, ds, m, n) for dt, ds, m, n in families)
+                if all(key in self._J_matrix_family_cache for key in keys):
+                    self._pair_family_views[x] = tuple(
+                        self._J_matrix_family_cache[key] for key in keys
+                    )
+            return values
+        self._J_batch_calls += 1
+        self._J_hits += len(families)
+        self._J_matrix_family_hits += len(families)
+        i, j = tau - 1, s - 1
+        return tuple(0.0 if matrix is None else float(matrix[i, j])
+                     for matrix in matrices)
 
     def J_batch(
         self,
@@ -1441,7 +1490,8 @@ class SectionalCoefficientProvider:
 
             compiled_basis_factors = None
             if (
-                not any(derivative == "x" for _, derivative in factor_keys)
+                (not any(derivative == "x" for _, derivative in factor_keys)
+                 or getattr(self.basis, "supports_compiled_longitudinal_factors", False))
                 and hasattr(self.basis, "compile_factors")
             ):
                 compiled_basis_factors = self.basis.compile_factors(

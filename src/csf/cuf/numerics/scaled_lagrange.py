@@ -1,4 +1,5 @@
 # Version: CSF-CUF numerics package reorganization v1 - 2026-09-30
+# OPT-04-SL: compiled hierarchical Lagrange factor evaluation
 """Scaled hierarchical Serendipity-Lagrange transverse basis."""
 
 from __future__ import annotations
@@ -20,6 +21,149 @@ class ScaledLagrangeBasis(CUFBasis):
     The underlying reference basis constructs the complete hierarchy
     associated with the requested order.
     """
+
+    # OPT-04-SL: opt in to the existing sectional compiled-factor protocol.
+    # The fixed global scales make dF/dx identically zero.
+    supports_compiled_longitudinal_factors = True
+
+    def compile_factors(self, factors):
+        """Compile an ordered sequence of (tau, derivative) requests.
+
+        Share each reference polynomial and its derivative among all requested
+        hierarchical functions at the current point.  The plan contains only
+        basis definitions and polynomial indices, never geometry, material,
+        quadrature coordinates or previously evaluated values.  The scalar
+        value/derivative API remains the independent reference path.
+        """
+        reference = self._reference_basis
+        y_scale, z_scale = self.scales
+        polynomial_keys = []
+        polynomial_indices = {}
+        tau_rows = {}
+        evaluation_plan = []
+        output_plan = []
+
+        def polynomial_index(order, argument):
+            # Arguments: xi, eta, -xi, -eta.  Keep the negative arguments
+            # distinct; do not exploit parity or reorder root products.
+            key = (order, argument)
+            if key not in polynomial_indices:
+                polynomial_indices[key] = len(polynomial_keys)
+                polynomial_keys.append(key)
+            return polynomial_indices[key]
+
+        components = {None: 0, "y": 1, "z": 2, "x": 0}
+        for tau, direction in factors:
+            if direction not in components:
+                raise ValueError(
+                    "derivative selector must be None, 'x', 'y', or 'z'"
+                )
+            kind, r, side, n, m = reference.definition(tau)
+            if direction == "x":
+                # Row zero is reserved for the exact longitudinal zero.
+                output_plan.append((0, 0))
+                continue
+
+            if tau not in tau_rows:
+                if kind == "I":
+                    a, b = reference._CORNERS[side - 1]
+                    entry = (0, a, b)
+                elif kind in ("IIA", "IIB"):
+                    if side not in (1, 2, 3, 4):
+                        raise RuntimeError("invalid SL edge index")
+                    entry = (side, polynomial_index(r, side - 1), None)
+                elif kind == "III":
+                    entry = (5, polynomial_index(n, 0), polynomial_index(m, 1))
+                else:
+                    raise RuntimeError(f"unsupported SL function type {kind!r}")
+                evaluation_plan.append(entry)
+                tau_rows[tau] = len(evaluation_plan)
+
+            output_plan.append((tau_rows[tau], components[direction]))
+
+        polynomial_keys = tuple(polynomial_keys)
+        evaluation_plan = tuple(evaluation_plan)
+        output_plan = tuple(output_plan)
+        if not evaluation_plan:
+            zeros = (0.0,) * len(output_plan)
+
+            def evaluate_zeros(y, z, *, x=None):
+                return zeros
+
+            return evaluate_zeros
+
+        evaluate_polynomial = reference._p
+
+        def evaluate(y, z, *, x=None):
+            xi = float(y) / y_scale
+            eta = float(z) / z_scale
+            arguments = (xi, eta, -xi, -eta)
+            # Use the original root-product recurrence, in its original order.
+            polynomials = [
+                evaluate_polynomial(order, arguments[argument])
+                for order, argument in polynomial_keys
+            ]
+            rows = [(0.0, 0.0, 0.0)]
+
+            # These expressions deliberately mirror _evaluate_reference in
+            # core/basis.py, including operation order and signs.  Only shared
+            # polynomial evaluations and request dispatch are hoisted.
+            for kind, a, b in evaluation_plan:
+                if kind == 0:
+                    xi_s, eta_s = a, b
+                    row = (
+                        0.25 * (1.0 + xi_s * xi) * (1.0 + eta_s * eta),
+                        0.25 * xi_s * (1.0 + eta_s * eta),
+                        0.25 * eta_s * (1.0 + xi_s * xi),
+                    )
+                elif kind == 1:
+                    p, dp = polynomials[a]
+                    row = (
+                        0.5 * (1.0 - eta) * p,
+                        0.5 * (1.0 - eta) * dp,
+                        -0.5 * p,
+                    )
+                elif kind == 2:
+                    p, dp = polynomials[a]
+                    row = (
+                        0.5 * (1.0 + xi) * p,
+                        0.5 * p,
+                        0.5 * (1.0 + xi) * dp,
+                    )
+                elif kind == 3:
+                    p, dp_argument = polynomials[a]
+                    row = (
+                        0.5 * (1.0 + eta) * p,
+                        -0.5 * (1.0 + eta) * dp_argument,
+                        0.5 * p,
+                    )
+                elif kind == 4:
+                    p, dp_argument = polynomials[a]
+                    row = (
+                        0.5 * (1.0 - xi) * p,
+                        -0.5 * p,
+                        -0.5 * (1.0 - xi) * dp_argument,
+                    )
+                else:  # kind == 5: interior bubble
+                    p_xi, dp_xi = polynomials[a]
+                    p_eta, dp_eta = polynomials[b]
+                    row = (
+                        p_xi * p_eta,
+                        dp_xi * p_eta,
+                        p_xi * dp_eta,
+                    )
+                rows.append(row)
+
+            # Preserve division by the actual scale, not multiplication by
+            # a precomputed reciprocal (which could change rounding).
+            return [
+                rows[row][0] if component == 0 else
+                rows[row][1] / y_scale if component == 1 else
+                rows[row][2] / z_scale
+                for row, component in output_plan
+            ]
+
+        return evaluate
 
     def __init__(
         self,

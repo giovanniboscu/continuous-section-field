@@ -530,6 +530,70 @@ class LagrangeL9Basis(CUFBasis):
         gx, _, _ = self._point_derivatives(x, y, z)
         return float(gx[tau - 1])
 
+    # Optional compiled-factor protocol. Other plugins may support only
+    # transverse derivatives; advertise longitudinal support explicitly.
+    supports_compiled_longitudinal_factors = True
+
+    def compile_factors(self, factors):
+        """Compile ordered (tau, derivative) requests into a point evaluator.
+
+        Reuse the existing assembled point vectors, including the moving-section
+        chain rule. Only index plans are captured: geometry is evaluated at x.
+        Repeated and mixed requests retain their original order.
+        """
+        groups = {}
+        entries = tuple(factors)
+        for position, (tau, derivative) in enumerate(entries):
+            self._global_point(tau)
+            if derivative not in (None, "x", "y", "z"):
+                raise ValueError("derivative must be None, 'x', 'y', or 'z'")
+            positions, indices = groups.setdefault(derivative, ([], []))
+            positions.append(position)
+            indices.append(tau - 1)
+        plans = tuple((d, np.asarray(p, dtype=np.intp),
+                       np.asarray(i, dtype=np.intp))
+                      for d, (p, i) in groups.items())
+
+        def evaluate(y, z, *, x=None):
+            result = np.empty(len(entries), dtype=float)
+            if not plans:
+                return result
+            x = self._effective_x(x)
+            y, z = float(y), float(z)
+            point = None
+            gradients = None
+            for derivative, positions, indices in plans:
+                if derivative == "x" and self._constant_geometry:
+                    result[positions] = 0.0
+                    continue
+                if point is None:
+                    point = self._point_values(x, y, z)
+                containing = point[0]
+                if derivative is None:
+                    vector = point[4]
+                elif not containing:
+                    result[positions] = 0.0
+                    continue
+                else:
+                    if len(containing) != 1:
+                        if derivative == "x":
+                            raise ValueError(
+                                "lagrangeL9 longitudinal derivative is element-side dependent "
+                                f"at shared interface (x,y,z)=({x},{y},{z})"
+                            )
+                        raise ValueError(
+                            "lagrangeL9 derivative is element-side dependent on a shared "
+                            f"CSF interface/vertex at (y,z)=({y},{z}); "
+                            f"matching domains={containing}"
+                        )
+                    if gradients is None:
+                        gradients = self._point_derivatives(x, y, z)
+                    vector = gradients[{"x": 0, "y": 1, "z": 2}[derivative]]
+                result[positions] = vector[indices]
+            return result
+
+        return evaluate
+
     @property
     def piecewise_power_domains(self) -> np.ndarray:
         """Return the transverse polynomial-domain vertices.

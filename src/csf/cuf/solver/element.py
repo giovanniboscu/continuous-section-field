@@ -398,7 +398,7 @@ class CUFElementMatrixBuilder:
 
         definitions = {}
         unique_signatures = []
-        seen_signatures = set()
+        signature_indices = {}
         for test_component in range(3):
             for trial_component in range(3):
                 block_definitions = self.nucleus.K_block_structure(
@@ -414,8 +414,8 @@ class CUFElementMatrixBuilder:
                 for definition in block_definitions:
                     signature = definition.signature
 
-                    if signature not in seen_signatures:
-                        seen_signatures.add(signature)
+                    if signature not in signature_indices:
+                        signature_indices[signature] = len(unique_signatures)
                         unique_signatures.append(signature)
 
         size = element.local_size
@@ -430,34 +430,49 @@ class CUFElementMatrixBuilder:
 
         # Reuse the same immutable signature tuple at all Gauss positions.
         signatures_batch = tuple(unique_signatures)
+        pair_batch = getattr(sectional, "J_pair_batch", None)
+        if callable(pair_batch):
+            families = tuple((sig.test_derivative, sig.trial_derivative,
+                              sig.m, sig.n) for sig in signatures_batch)
+        # OPT-03A: resolve signature and product keys once per ordered pair.
+        # Keep the original block/term order, including repeated signatures.
+        # No numerical values or pair-dependent definitions are cached here.
+        compiled_blocks = []
+        for block_key, block_definitions in definitions.items():
+            terms = []
+            for definition in block_definitions:
+                signature = definition.signature
+                if self.correctionMITC:
+                    product_key = (
+                        signature.m in (5, 6),
+                        signature.n in (5, 6),
+                        definition.test_x_order,
+                        definition.trial_x_order,
+                    )
+                else:
+                    product_key = (
+                        definition.test_x_order,
+                        definition.trial_x_order,
+                    )
+                terms.append((signature_indices[signature], product_key))
+            compiled_blocks.append((matrices[block_key], tuple(terms)))
+
         for x, shape_products, scale in longitudinal_data:
-            values = sectional.J_batch(
-                x=x,
-                signatures=signatures_batch,
-            )
+            if callable(pair_batch):
+                values = pair_batch(x=x, tau=tau, s=s, families=families,
+                                    signatures=signatures_batch)
+            else:
+                values = sectional.J_batch(
+                    x=x,
+                    signatures=signatures_batch,
+                )
 
-            coefficient_by_signature = dict(
-                zip(unique_signatures, values)
-            )
-            for block_key, block_definitions in definitions.items():
-                matrix = matrices[block_key]
-
-                for definition in block_definitions:
-                    coefficient = coefficient_by_signature[
-                        definition.signature
-                    ]
-                    if self.correctionMITC:
-                        product_key = (
-                            definition.signature.m in (5, 6),
-                            definition.signature.n in (5, 6),
-                            definition.test_x_order,
-                            definition.trial_x_order,
-                        )
-                    else:
-                        product_key = (
-                            definition.test_x_order,
-                            definition.trial_x_order,
-                        )
+            # The old zip accepted any iterable. Materialize it without
+            # changing coefficient types or the floating-point operations.
+            values = tuple(values)
+            for matrix, terms in compiled_blocks:
+                for coefficient_index, product_key in terms:
+                    coefficient = values[coefficient_index]
                     matrix += (scale * coefficient * shape_products[product_key])
 
         if self.correctionMITC and self.verifyMITCAssembly and element.index not in self._verified_mitc_elements:
