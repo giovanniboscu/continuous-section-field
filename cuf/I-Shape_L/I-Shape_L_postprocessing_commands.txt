@@ -1,0 +1,26 @@
+# 1. Longitudinal plots
+python3 -m csf.cuf.tools.plot_strain_stress_boundary_v10 \
+  --csf-yaml models/carrera_i_shaped_taper80_l9_web3.yaml \
+  --checkpoint output/taper/carrera_i_shaped_taper80_lagrangeL9_v4_web3/carrera_i_shaped_taper80_lagrangeL9_v4_web3_eq1.cuf.npz \
+  --fem3d fem3d/output/h20_convergence/T4_h20.npz \
+  --no-figure-csv
+
+# 2. Transverse perimeter plots at x = 500 mm
+python3 -m csf.cuf.tools.plot_strain_stress_boundary_v10 \
+  --csf-yaml models/carrera_i_shaped_taper80_l9_web3.yaml \
+  --checkpoint output/taper/carrera_i_shaped_taper80_lagrangeL9_v4_web3/carrera_i_shaped_taper80_lagrangeL9_v4_web3_eq1.cuf.npz \
+  --fem3d fem3d/output/h20_convergence/T4_h20.npz \
+  --transverse-x 500 \
+  --transverse-perimeter-only \
+  --transverse-perimeter-points 201 \
+  --no-figure-csv
+
+# 3. Transverse maps and perimeter plots at x = 500 mm
+python3 -m csf.cuf.tools.plot_strain_stress_boundary_v10 \
+  --csf-yaml models/carrera_i_shaped_taper80_l9_web3.yaml \
+  --checkpoint output/taper/carrera_i_shaped_taper80_lagrangeL9_v4_web3/carrera_i_shaped_taper80_lagrangeL9_v4_web3_eq1.cuf.npz \
+  --fem3d fem3d/output/h20_convergence/T4_h20.npz \
+  --transverse-x 500 \
+  --transverse-perimeter \
+  --transverse-perimeter-points 201 \
+  --no-figure-csv
