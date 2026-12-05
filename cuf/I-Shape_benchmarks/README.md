@@ -372,57 +372,188 @@ The combined comparator retains the unaveraged, common Gauss stations. Layer ave
 
 The baseline has now been analysed with two independent numerical formulations and a common verification procedure. The objective of the next step is not to implement a second benchmark program, but to change the physical member and reuse the complete computational process.
 
-### 7.1 Create a second scenario from the prismatic inputs
+### 7.1 Create a new scenario by copying the prismatic inputs
 
-The second scenario has the same internal directory structure as the first. Its new root distinguishes the physical configuration and keeps the generated results separate. The common implementations in `fem3d_opensees/`, `tools/` and the installed CSF-CUF library are not copied.
+The second scenario has the same input directory structure as the first. Only the name of its root directory distinguishes the new physical configuration and keeps the results separate.
 
-The intended scenario name is `I-Shape_tapered_variable`. A checkout of the repository already contains this directory as a completed reference snapshot. To perform the derivation yourself without overwriting that snapshot, create a sibling directory named `I-Shape_tapered_variable_local`. If the reference directory is absent in your workspace, you may use `I-Shape_tapered_variable` itself instead.
+The repository already includes [I-Shape_tapered_variable](I-Shape_tapered_variable/) as the completed reference scenario. In this tutorial, however, create the tapered member yourself from the prismatic inputs. Use the name `I-Shape_tapered_variable_local` so that the published reference is not overwritten.
 
-From `cuf/I-Shape_benchmarks/`, execute the following commands individually:
+From `cuf/I-Shape_benchmarks/`, after completing the prismatic analysis and returning to the benchmark root, run:
 
 ```bash
-target=I-Shape_tapered_variable_local
-mkdir "$target"
-cp -a I-Shape_prismatic_constant/models \
+mkdir I-Shape_tapered_variable_local
+cp -r I-Shape_prismatic_constant/models \
       I-Shape_prismatic_constant/problems \
       I-Shape_prismatic_constant/cases \
-      "$target/"
-mkdir -p "$target/output/cuf" "$target/output/fem3d_opensees" \
-         "$target/diagnostics" "$target/plot_results"
+      I-Shape_tapered_variable_local/
+cd I-Shape_tapered_variable_local
 ```
 
-The `mkdir` command must create a new scenario root. If it reports that the directory already exists, stop and choose an unused name. Do not copy the prismatic checkpoints, diagnostics or plots. This copies the entire executable input tree, while creating empty result directories. Scenario-specific explanatory documents need not be copied to execute the model.
+The first command creates the new scenario root; use a new directory name if it already exists. The second copies the three input directories, with their original filenames and relative references. Copy only these inputs, not the previously computed prismatic checkpoints, diagnostics or plots. The final command enters the new scenario. The usual execution procedure will create the result directories, exactly as for the prismatic case. The shared solvers, adapter and postprocessors are not copied.
 
-The result is the following logical organisation (the supplied reference snapshot is shown separately):
+At this point the new scenario is still physically identical to the prismatic one:
 
 ```text
-I-Shape_benchmarks/
-├── fem3d_opensees/                  # Unchanged, shared
-├── tools/                          # Unchanged, shared
-├── I-Shape_prismatic_constant/     # Original, verified inputs and results
-├── I-Shape_tapered_variable/       # Supplied final-model reference
-└── I-Shape_tapered_variable_local/ # User-created scenario
-    ├── models/
-    │   ├── model_cuf.yaml          # Initially identical to the prismatic model
-    │   └── action.yaml             # Unchanged
-    ├── problems/problem.yaml      # Unchanged
-    ├── cases/case.yaml             # Unchanged
-    ├── output/                    # Initially empty
-    ├── diagnostics/               # Initially empty
-    └── plot_results/              # Initially empty
+I-Shape_tapered_variable_local/
+├── models/
+│   ├── model_cuf.yaml
+│   └── action.yaml
+├── problems/
+│   └── problem.yaml
+└── cases/
+    └── case.yaml
 ```
 
-### 7.2 Change the geometry and web material in S1
+### 7.2 Replace the physical model with the tapered configuration
 
-Open only the copied physical model:
+Open `models/model_cuf.yaml` inside the new scenario. Replace its entire contents with the following YAML, leaving the other input files untouched. This is the complete corrected [reference model](I-Shape_tapered_variable/models/model_cuf.yaml), including both end sections and all nine domains; it is not a fragment or a new numerical configuration.
 
-```bash
-cd "$target"
+```yaml
+# Equivalent CSF physical model: nine quadrilateral CUF domains. Units: mm, N, MPa.
+
+CSF:
+  sections:
+    S0:
+      z: 0.0
+      polygons:
+        - name: top_flange_left
+          weight: 71700.0
+          vertices:
+            - [-33.3333333333333, 50]
+            - [-12.5, 50]
+            - [-12.5, 75]
+            - [-33.3333333333333, 75]
+        - name: top_flange_center
+          weight: 71700.0
+          vertices:
+            - [-12.5, 50]
+            - [12.5, 50]
+            - [12.5, 75]
+            - [-12.5, 75]
+        - name: top_flange_right
+          weight: 71700.0
+          vertices:
+            - [12.5, 50]
+            - [33.3333333333333, 50]
+            - [33.3333333333333, 75]
+            - [12.5, 75]
+        - name: web_bottom
+          weight: 71700.0
+          vertices:
+            - [-12.5, -50]
+            - [12.5, -50]
+            - [12.5, -16.666666666666668]
+            - [-12.5, -16.666666666666668]
+        - name: web_middle
+          weight: 71700.0
+          vertices:
+            - [-12.5, -16.666666666666668]
+            - [12.5, -16.666666666666668]
+            - [12.5, 16.666666666666668]
+            - [-12.5, 16.666666666666668]
+        - name: web_top
+          weight: 71700.0
+          vertices:
+            - [-12.5, 16.666666666666668]
+            - [12.5, 16.666666666666668]
+            - [12.5, 50]
+            - [-12.5, 50]
+        - name: bottom_flange_left
+          weight: 71700.0
+          vertices:
+            - [-33.3333333333333, -75]
+            - [-12.5, -75]
+            - [-12.5, -50]
+            - [-33.3333333333333, -50]
+        - name: bottom_flange_center
+          weight: 71700.0
+          vertices:
+            - [-12.5, -75]
+            - [12.5, -75]
+            - [12.5, -50]
+            - [-12.5, -50]
+        - name: bottom_flange_right
+          weight: 71700.0
+          vertices:
+            - [12.5, -75]
+            - [33.3333333333333, -75]
+            - [33.3333333333333, -50]
+            - [12.5, -50]
+
+    S1:
+      z: 1000
+      polygons:
+        - name: top_flange_left
+          weight: 71700.0
+          vertices:
+            - [-33.3333333333333, 10]
+            - [-12.5, 10]
+            - [-12.5, 35]
+            - [-33.3333333333333, 35]
+        - name: top_flange_center
+          weight: 71700.0
+          vertices:
+            - [-12.5, 10]
+            - [12.5, 10]
+            - [12.5, 35]
+            - [-12.5, 35]
+        - name: top_flange_right
+          weight: 71700.0
+          vertices:
+            - [12.5, 10]
+            - [33.3333333333333, 10]
+            - [33.3333333333333, 35]
+            - [12.5, 35]
+        - name: web_bottom
+          weight: 51700.0
+          vertices:
+            - [-12.5, -10]
+            - [12.5, -10]
+            - [12.5, -3.3333333333333335]
+            - [-12.5, -3.3333333333333335]
+        - name: web_middle
+          weight: 51700.0
+          vertices:
+            - [-12.5, -3.3333333333333335]
+            - [12.5, -3.3333333333333335]
+            - [12.5, 3.3333333333333335]
+            - [-12.5, 3.3333333333333335]
+        - name: web_top
+          weight: 51700.0
+          vertices:
+            - [-12.5, 3.3333333333333335]
+            - [12.5, 3.3333333333333335]
+            - [12.5, 10]
+            - [-12.5, 10]
+        - name: bottom_flange_left
+          weight: 71700.0
+          vertices:
+            - [-33.3333333333333, -35]
+            - [-12.5, -35]
+            - [-12.5, -10]
+            - [-33.3333333333333, -10]
+        - name: bottom_flange_center
+          weight: 71700.0
+          vertices:
+            - [-12.5, -35]
+            - [12.5, -35]
+            - [12.5, -10]
+            - [-12.5, -10]
+        - name: bottom_flange_right
+          weight: 71700.0
+          vertices:
+            - [12.5, -35]
+            - [33.3333333333333, -35]
+            - [33.3333333333333, -10]
+            - [12.5, -10]
+
+  shear_weight_laws:
+    - 'iso(0.3)'
 ```
 
-Edit [`models/model_cuf.yaml`](I-Shape_prismatic_constant/models/model_cuf.yaml) in the new scenario root (the link shows the original input as a reference). Leave `CSF.sections.S0` entirely unchanged. Leave the longitudinal position `S1.z: 1000` unchanged as well.
+### 7.3 Understand the differences from the prismatic model
 
-The intended physical transformation is:
+Although the complete model file is provided above for convenience, the actual changes are limited to the geometry and material properties of the final section `CSF.sections.S1`. The initial section `S0` is identical to the prismatic model.
 
 | Physical quantity | Prismatic baseline | Derived tapered member |
 |---|---:|---:|
@@ -436,43 +567,19 @@ The intended physical transformation is:
 | Web Young's modulus [MPa], S0 → S1 | 71,700 → 71,700 | 71,700 → 51,700 |
 | Poisson's ratio | 0.3 | 0.3 |
 
-The flange width is identical in both configurations and at both end sections. The outer lateral vertex coordinates are $\pm33.3333333333333$ mm. The initial section S0 is identical in geometry and material; only the endpoint data in S1 are changed.
+**Geometry.** Each vertex is specified by a pair `[X, Y]` of transverse CSF coordinates, corresponding to solver coordinates `[y, z]`. In S1, the first coordinate of each vertex is unchanged; only the second coordinate changes. The flange width and thickness, the web thickness, the polygon names and the connectivity remain the same. The corresponding vertex coordinates in S1 change as follows:
 
-**Geometry.** Each polygon vertex in the YAML is specified as a pair `[X, Y]` of transverse CSF coordinates, corresponding to solver coordinates `[y, z]`. Within the `S1.polygons` block only, retain the first coordinate of every vertex and change the second coordinate according to the following table. Apply each replacement consistently to every occurrence of the shared boundary coordinate in S1, keeping its sign and the original vertex order:
-
-| Coordinate at S1 | Prismatic [mm] | Tapered [mm] |
+| Transverse coordinate at S1 | Prismatic [mm] | Tapered [mm] |
 |---|---:|---:|
 | Upper/lower outer flange faces | $\pm75$ | $\pm35$ |
 | Upper/lower inner flange faces (web ends) | $\pm50$ | $\pm10$ |
 | Internal web subdivision boundaries | $\pm16.666666666666668$ | $\pm3.3333333333333335$ |
 
-For example, the polygon `top_flange_left` changes from:
+The longitudinal position `S1.z: 1000` and the outer lateral coordinates $\pm33.3333333333333$ mm remain unchanged. The new section therefore has a smaller web height, not thinner flanges or a narrower cross-section in the lateral direction.
 
-```yaml
-- name: top_flange_left
-  weight: 71700.0
-  vertices:
-    - [-33.3333333333333, 50]
-    - [-12.5, 50]
-    - [-12.5, 75]
-    - [-33.3333333333333, 75]
-```
+**Material.** Within S1, the `weight` value changes from `71700.0` to `51700.0` in the three web domains only: `web_bottom`, `web_middle` and `web_top`. For these isotropic elastic models the CSF polygon weight supplies Young's modulus. All six flange weights remain `71700.0`, and the common `shear_weight_laws: ['iso(0.3)']` definition remains unchanged.
 
-to the following S1 polygon:
-
-```yaml
-- name: top_flange_left
-  weight: 71700.0
-  vertices:
-    - [-33.3333333333333, 10]
-    - [-12.5, 10]
-    - [-12.5, 35]
-    - [-33.3333333333333, 35]
-```
-
-**Material.** In the same S1 block, change `weight: 71700.0` to `weight: 51700.0` in the three web domains only: `web_bottom`, `web_middle` and `web_top`. For these isotropic elastic models the CSF polygon weight supplies Young's modulus. All six flange weights remain `71700.0`, and the common `shear_weight_laws: ['iso(0.3)']` definition remains unchanged. Retain the nine polygon names, their connectivity and vertex order.
-
-No new interpolation function is introduced in the numerical implementations. CSF already provides the intermediate sections and material state from the two end-section descriptions. The unequal end values yield the following physical laws for this example, with $s=x/L$:
+No new interpolation function is introduced in either numerical implementation. CSF already provides the intermediate geometry and material properties from the two end-section descriptions. With $s=x/L$, the new physical laws are
 
 $$
 h_w(x)=100-80s\ \mathrm{mm},\qquad h(x)=150-80s\ \mathrm{mm},
@@ -484,33 +591,20 @@ $$
 
 The same nine-domain topology is preserved as the member changes continuously along its length. This is a joint variation of geometry and web material, not an experiment designed to isolate their individual mechanical effects.
 
-### 7.3 Verify that no other input has changed
-
-From the newly created scenario directory:
+To inspect the changes directly, run this optional comparison from the new scenario directory:
 
 ```bash
 diff -u ../I-Shape_prismatic_constant/models/model_cuf.yaml models/model_cuf.yaml
-cmp ../I-Shape_prismatic_constant/models/action.yaml models/action.yaml
-cmp ../I-Shape_prismatic_constant/problems/problem.yaml problems/problem.yaml
-cmp ../I-Shape_prismatic_constant/cases/case.yaml cases/case.yaml
 ```
 
-The first command should show only the geometry and web material changes in S1 (`diff` returns exit status 1 when files differ, which is expected here). The three `cmp` commands should produce no output. Their inputs are direct copies and should remain byte-identical.
+The differences should be confined to S1 (a nonzero `diff` exit status is expected when files differ). The corrected reference uses the same flange width as the prismatic baseline, as established in commit `3613fbe1`. Previously generated checkpoints for the earlier 66 mm flange-width model must not be reused.
 
-If the published tapered directory is present, also compare the independently edited physical model with the reference:
-
-```bash
-diff -u ../I-Shape_tapered_variable/models/model_cuf.yaml models/model_cuf.yaml
-```
-
-The corrected reference model is available at [I-Shape_tapered_variable/models/model_cuf.yaml](I-Shape_tapered_variable/models/model_cuf.yaml), with identical flange width established in commit `3613fbe1`. The comparison should show no differences if the same endpoint values and formatting have been used. Differences limited to equivalent numeric formatting are not physical changes. A previously generated checkpoint using the old 66 mm flange width must not be reused for this corrected configuration.
-
-The change in input responsibilities is therefore particularly simple:
+All other inputs remain exactly as copied from the prismatic scenario:
 
 | Input or implementation | Action |
 |---|---|
 | Scenario root | New directory |
-| `models/model_cuf.yaml` | Modify the geometry and web material in S1 only |
+| `models/model_cuf.yaml` | Replace with the complete model above; only S1 changes physically |
 | `models/action.yaml` | Retain unchanged |
 | `problems/problem.yaml` | Retain unchanged |
 | `cases/case.yaml` | Retain unchanged |
@@ -523,9 +617,11 @@ Retaining the load description does not mean that the integrated force is artifi
 
 ### 7.4 Repeat the analysis with the same numerical procedure
 
-You are now inside the derived scenario, where all relative input and output paths have the same meaning as in the prismatic case. Repeat the same solver commands:
+You are now inside the derived scenario, where all relative input and output paths have the same meaning as in the prismatic case. Follow Section 2 of [execution_commands_with_resultants.txt](execution_commands_with_resultants.txt), starting at step 2.2 because you have already entered the new directory. The first operations in that sequence are the same as for the prismatic case: prepare the output directories, solve and check both models.
 
 ```bash
+mkdir -p output/cuf output/fem3d_opensees diagnostics plot_results
+
 csf-cuf cases/case.yaml
 python ../tools/verify_cuf_eq_stability.py
 
@@ -540,7 +636,7 @@ python ../fem3d_opensees/check_opensees_residuals.py \
 
 Both solvers obtain the new geometry and material distribution through the shared CSF model and the existing problem adapter. No modification to either numerical implementation is required.
 
-Continue with Section 2 of [execution_commands_with_resultants.txt](execution_commands_with_resultants.txt). The directory entry step (2.1) must refer to the scenario you created, rather than the pre-existing reference directory. If already inside the new scenario, begin with step 2.2; if the commands above have already completed successfully, resume at step 2.7 without repeating the solves.
+After the commands above have completed successfully, continue with step 2.7 of the command file to reproduce the remaining comparisons. There is no need to run the solvers twice.
 
 Because S0 is identical to the prismatic model, the same three initial profile points are now valid in both scenarios:
 
