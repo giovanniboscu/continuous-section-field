@@ -72,7 +72,9 @@ ls -l cuf/refined_beam_theories_tables_9_10/carrera_giunta_tables_9_10.txt
 
 The first command should print true. The full commit hash is the exact
 software revision used for the analyses. The initial benchmark baseline is
-commit d6e40056; a new clone of main may contain a newer revision.
+commit d6e40056. The corrected common flange width is in commit 3613fbe1;
+use that revision or a later compatible revision. A new clone of main may
+contain a newer revision.
 
 If an existing clone was accidentally created with --sparse and src/ is
 missing, recover the full working tree before proceeding:
@@ -414,9 +416,25 @@ cd ..
 2. TAPERED VARIABLE MATERIAL
 ============================
 
-2.1 Enter the scenario directory.
+2.1 Enter the derived scenario directory.
+
+The main tutorial starts from the prismatic input tree. Follow Section 7 of
+README.md to create a new scenario and modify only S1 in models/model_cuf.yaml.
+Use the same flange width (200/3 mm) in both cases. If the published reference
+already exists, the README creates I-Shape_tapered_variable_local as a new
+sibling directory. From the benchmark family root, enter the directory you
+created:
+
+cd I-Shape_tapered_variable_local
+
+If you prefer to reproduce the supplied completed model directly, use the
+following command INSTEAD (from the benchmark family root):
 
 cd I-Shape_tapered_variable
+
+Execute only one of these cd commands. If already in the derived directory,
+skip this entry step. Do not reuse checkpoints from the earlier 66 mm flange
+width geometry, or from the prismatic member. Use fresh output directories.
 
 2.2 Prepare output directories.
 
@@ -446,8 +464,9 @@ python ../fem3d_opensees/check_opensees_residuals.py \
 
 2.7 Compare displacements at matching physical coordinates.
 
-The profile origins follow the actual 66 mm flange width of this scenario.
-All three must coincide with FEM nodes at x=0; the third avoids y=0.
+The corrected flange width is 200/3 mm in both scenarios. S0 is identical,
+so the same three initial profile coordinates are used as in the prismatic
+case. All three must coincide with FEM nodes at x=0; the third avoids y=0.
 The profiles follow the tapered mesh rather than constant y,z coordinates.
 
 python ../tools/compare_cuf_fem_displacements.py \
@@ -455,8 +474,8 @@ python ../tools/compare_cuf_fem_displacements.py \
     --cuf output/cuf/solution_eq1.cuf.npz \
     --fem3d output/fem3d_opensees/solution.npz \
     --sampling both \
-    --profile-start-yz -33 75 \
-    --profile-start-yz 33 75 \
+    --profile-start-yz -33.3333333333 75 \
+    --profile-start-yz 33.3333333333 75 \
     --profile-start-yz 4.16666666667 -62.5 \
     --output-dir diagnostics/displacement_comparison_custom
 
