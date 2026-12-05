@@ -409,10 +409,17 @@ I-Shape_tapered_variable_local/
 Open `models/model_cuf.yaml` inside the new scenario. Replace its entire contents with the following YAML, leaving the other input files untouched. This is the complete corrected [reference model](I-Shape_tapered_variable/models/model_cuf.yaml), including both end sections and all nine domains; it is not a fragment or a new numerical configuration.
 
 ```yaml
-# Equivalent CSF physical model: nine quadrilateral CUF domains. Units: mm, N, MPa.
+# Equivalent CSF physical model: nine quadrilateral CUF domains.
+# Units: mm, N, MPa.
+#
+# Starting from the prismatic constant-material model,
+# only the geometry and material properties of section S1
+# are modified.
 
 CSF:
   sections:
+
+    # Initial section: unchanged from the prismatic model.
     S0:
       z: 0.0
       polygons:
@@ -480,9 +487,30 @@ CSF:
             - [33.3333333333333, -50]
             - [12.5, -50]
 
+    # =====================================================
+    # MODIFIED SECTION
+    #
+    # Clear web height:     100 -> 20 mm
+    # Total section height: 150 -> 70 mm
+    # Web Young's modulus:  71700 -> 51700 MPa
+    #
+    # Unchanged properties:
+    # - Member length
+    # - Flange width and thickness
+    # - Web thickness
+    # - Flange Young's modulus
+    # - Polygon names, ordering and connectivity
+    # =====================================================
+
     S1:
       z: 1000
       polygons:
+
+        # GEOMETRY MODIFICATION: upper flange.
+        # Inner boundary: +50 -> +10 mm.
+        # Outer boundary: +75 -> +35 mm.
+        # Width, thickness and material remain unchanged.
+
         - name: top_flange_left
           weight: 71700.0
           vertices:
@@ -504,27 +532,40 @@ CSF:
             - [33.3333333333333, 10]
             - [33.3333333333333, 35]
             - [12.5, 35]
+
+        # GEOMETRY AND MATERIAL MODIFICATION: web.
+        # Clear height reduced from 100 to 20 mm.
+        # The three equal-height domains are preserved.
+        # Web thickness remains 25 mm.
+        # Young's modulus reduced from 71700 to 51700 MPa.
+
         - name: web_bottom
-          weight: 51700.0
+          weight: 51700.0  # Modified Young's modulus
           vertices:
             - [-12.5, -10]
             - [12.5, -10]
             - [12.5, -3.3333333333333335]
             - [-12.5, -3.3333333333333335]
         - name: web_middle
-          weight: 51700.0
+          weight: 51700.0  # Modified Young's modulus
           vertices:
             - [-12.5, -3.3333333333333335]
             - [12.5, -3.3333333333333335]
             - [12.5, 3.3333333333333335]
             - [-12.5, 3.3333333333333335]
         - name: web_top
-          weight: 51700.0
+          weight: 51700.0  # Modified Young's modulus
           vertices:
             - [-12.5, 3.3333333333333335]
             - [12.5, 3.3333333333333335]
             - [12.5, 10]
             - [-12.5, 10]
+
+        # GEOMETRY MODIFICATION: lower flange.
+        # Inner boundary: -50 -> -10 mm.
+        # Outer boundary: -75 -> -35 mm.
+        # Width, thickness and material remain unchanged.
+
         - name: bottom_flange_left
           weight: 71700.0
           vertices:
@@ -547,6 +588,8 @@ CSF:
             - [33.3333333333333, -10]
             - [12.5, -10]
 
+  # Unchanged isotropic constitutive law.
+  # Poisson's ratio remains constant throughout the member.
   shear_weight_laws:
     - 'iso(0.3)'
 ```
