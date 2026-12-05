@@ -1,0 +1,7 @@
+numpy
+scipy
+matplotlib
+openseespy
+pytest
+pyyaml
+# Install the compatible CSF/CUF package from the project separately.
