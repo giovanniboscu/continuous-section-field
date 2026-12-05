@@ -1,8 +1,9 @@
 CSF-CUF / OpenSees H8 - FIRST EXECUTION
 =====================================
 
-Run each command individually, in order, from a terminal with the repository's
-virtual environment already active. Start in cuf/I-Shape_benchmarks/.
+Run each command individually, in order, from a Linux terminal. Section 0
+starts outside the repository and prepares a fresh installation; sections 1
+and 2 start from cuf/I-Shape_benchmarks/ with the virtual environment active.
 Stop and inspect the output if any command fails. Do not mix checkpoints from
 different scenarios. Use fresh output directories for a new physical model.
 
@@ -20,60 +21,179 @@ comparison is retained as an optional diagnostic, not as the main plot set.
 The three sectional-resultant checks compare CUF and FEM3D independently
 with static equilibrium, and then compare both solutions at common sections.
 
-0. SHARED TOOLS AND PROBLEM ADAPTER (from I-Shape_benchmarks/)
------------------------------------------------------------
+0. FIRST INSTALLATION AND PREREQUISITES
+=======================================
+
+0.1 System prerequisites (Linux)
+--------------------------------
+
+Use a Linux environment with Git, Python, the Python venv module, pip and
+network access to GitHub and the Python package index. Python 3.12 or 3.13
+is recommended for this workflow, subject to availability of compatible
+binary packages for the operating system and CPU architecture. The project
+requires SciPy >= 1.15 and < 1.16; the Python version must be compatible with
+both that SciPy release series and OpenSeesPy.
+
+On Debian/Ubuntu, install the following system tools if they are missing:
+
+sudo apt update
+sudo apt install git python3 python3-venv python3-pip
+
+Check the available tools:
+
+git --version
+python3 --version
+
+Use a compatible Python interpreter in the venv command below if the system
+python3 does not meet the numerical package requirements. Administrator
+privileges are not needed for installing the Python packages in the venv.
+
+0.2 Clone only the latest commit, with the complete working tree
+----------------------------------------------------------------
+
+From a parent directory where continuous-section-field does not yet exist:
+
+git clone --depth 1 --single-branch --branch main https://github.com/giovanniboscu/continuous-section-field.git
+cd continuous-section-field
+
+The --depth 1 option downloads a shallow history containing the latest
+commit on main at clone time. It does NOT omit files from that revision.
+Do not use --sparse: the installation requires the complete src/ directory,
+and the benchmark also needs the case files and the Table 9 reference data.
+
+Check the downloaded revision and the working tree:
+
+git rev-parse --is-shallow-repository
+git log -1 --oneline
+git rev-parse HEAD
+git status
+ls -ld src/csf cuf/I-Shape_benchmarks
+ls -l cuf/refined_beam_theories_tables_9_10/carrera_giunta_tables_9_10.txt
+
+The first command should print true. The full commit hash is the exact
+software revision used for the analyses. The initial benchmark baseline is
+commit d6e40056; a new clone of main may contain a newer revision.
+
+If an existing clone was accidentally created with --sparse and src/ is
+missing, recover the full working tree before proceeding:
+
+git sparse-checkout disable
+
+Do not change pyproject.toml or create a substitute src/ directory.
+
+0.3 Create and activate an isolated Python environment
+------------------------------------------------------
+
+From the repository root (continuous-section-field/):
+
+python3 -m venv .venv
+source .venv/bin/activate
+
+If necessary, select a specific compatible interpreter when creating the
+venv, for example python3.12 -m venv .venv instead of python3 -m venv .venv.
+For subsequent terminal sessions, reactivate the same environment from the
+repository root using source .venv/bin/activate.
+
+Check that Python and pip refer to this environment:
+
+python --version
+python -m pip --version
+
+0.4 Install CSF-CUF and all benchmark dependencies
+--------------------------------------------------
+
+Still from the repository root, install the project in editable mode and
+resolve both requirements files in the same pip invocation:
+
+python -m pip install -e . -r requirements.txt -r cuf/I-Shape_benchmarks/fem3d_opensees/requirements.txt
+
+This installs the local csfpy package, its command-line tools, NumPy, SciPy,
+Matplotlib, PyYAML, OpenSeesPy and pytest. The pyproject.toml constraints
+remain in force during dependency resolution. In particular, do not upgrade
+SciPy independently beyond the project's supported release range.
+
+The editable installation points to the cloned source tree; no source files,
+compiled user subroutines, or external benchmark ZIP archives need to be
+copied manually. No separate installation of CSF-CUF is required.
+
+Optional: install the PARDISO extra on a compatible platform if the solver
+needs its memory fallback or if this backend is part of the planned study:
+
+python -m pip install -e '.[pardiso]'
+
+This extra is not a mandatory prerequisite for the two standard cases.
+The other project extras (examples and sp) are not used in this workflow.
+
+Verify the installed packages and the command-line entry point:
+
+python -m pip check
+python -c "import csf, numpy, scipy, matplotlib, yaml, pytest; print('CSF and numerical dependencies: OK')"
+python -c "import openseespy.opensees as ops; print('OpenSees:', ops.version())"
+csf-cuf --help
+
+For reproducibility, retain the Git revision, Python version and the resolved
+package versions with the results. Display the package versions using:
+
+python -m pip freeze
+
+The requirements files are not a fully pinned environment lock file. Record
+these resolved versions before comparing results across installations.
+
+0.5 Shared tools and problem adapter (from I-Shape_benchmarks/)
+--------------------------------------------------------------
+
+Enter the benchmark family root:
+
+cd cuf/I-Shape_benchmarks
+
 Both scenarios use the same installed physical problem adapter:
 
     csf.cuf.adapters.problem.surface_halfwave_transverse_supported
 
-Check that both cases/case.yaml files contain:
+Both cases/case.yaml files refer to the adapter and the corresponding
+physical problem file:
 
     problem:
       yaml: ../problems/problem.yaml
       adapter: csf.cuf.adapters.problem.surface_halfwave_transverse_supported
 
-No scenario-local validation/ adapter is required. The existing surface
-traction formulation is unchanged. Check that the shared module imports:
+Check that the shared module imports:
 
 python -c "from csf.cuf.adapters.problem.surface_halfwave_transverse_supported import build_problem; print('OK')"
 
-Optional numerical contract check (requires pytest and the updated shared
-test file; this is not a full structural solve):
+Run the complete shared FEM3D regression suite before the full analyses:
 
-python -m pytest fem3d_opensees/test_fem3d_numerical_contract.py -q
+python -m pytest -q fem3d_opensees/
 
-The generic H8 displacement comparator already exists in the sibling
-I-Shape_cantilever example. Copy it into the shared tools directory only if
-it is not already present (do not overwrite local modifications).
+The initial benchmark baseline passed all 24 tests. Investigate any failure
+or unexpected skip before proceeding. These tests are not a replacement for
+the full structural analyses in sections 1 and 2.
 
-mkdir -p tools
-cp -n ../I-Shape_cantilever/tools/compare_cuf_fem_displacements.py tools/
+The six shared comparison and verification scripts are already versioned in
+tools/. The independent OpenSees H8 implementation is in fem3d_opensees/.
+Do not copy files from the cantilever example or unpack external tool ZIPs.
+The two individual sectional-resultant scripts reuse numerical functions
+from compare_cuf_fem3d_N_T_M.py, so keep these three files together.
 
-Install the three updated sectional-resultant scripts from
-I-Shape_section_resultants_tools.zip into the shared tools/ directory:
-
-    tools/plot_cuf_N_T_M_from_npz.py
-    tools/plot_fem3d_N_T_M_from_npz.py
-    tools/compare_cuf_fem3d_N_T_M.py
-
-Replace the old combined comparator with the version in the archive. It
-also provides the common numerical functions imported by the two separate
-scripts. Do not copy the cantilever versions over these files. The shared
-problem adapter and fem3d_opensees/run_opensees_csf.py must be available.
-
-Check the installed command interfaces:
+Check the command interfaces:
 
 python tools/compare_cuf_fem_displacements.py --help
 python tools/plot_cuf_N_T_M_from_npz.py --help
 python tools/plot_fem3d_N_T_M_from_npz.py --help
 python tools/compare_cuf_fem3d_N_T_M.py --help
 python tools/compare_table9_N18_L9.py --help
+python tools/verify_cuf_eq_stability.py --help
+python fem3d_opensees/run_opensees_csf.py --help
 python -m csf.cuf.tools.plot_strain_stress_boundary_v10 --help
 
-Use plotting module v14.6.2 or a compatible later version, supporting native
-OpenSees stdBrick NPZ data, --stress-mode boundary, --fem-stress-from-element,
---transverse-x, --transverse-perimeter, and the optional native Gauss mode.
-The transverse coordinate is physical x in mm, not the normalized x/L.
+The benchmark baseline includes plotting module v14.6.2, which supports
+native OpenSees stdBrick NPZ data, --stress-mode boundary,
+--fem-stress-from-element, --transverse-x, --transverse-perimeter, and the
+optional native Gauss mode. The transverse coordinate is physical x in mm,
+not the normalized x/L. Use this version or a compatible later version.
+
+Continue with section 1 from this directory. The virtual environment must
+remain active throughout sections 1 and 2.
 
 1. PRISMATIC CONSTANT MATERIAL
 ==============================
@@ -565,10 +685,9 @@ component; retain the longitudinal and transverse field comparisons.
 
 Before reporting paper results, establish mesh convergence and record the
 repository revision, software versions, numerical settings and selected CUF
-checkpoint. No additional solver run was performed when updating this command list.
-The plotting options and output paths follow the archived v14.6.2 source.
-The three resultant command interfaces were checked against the updated
-I-Shape_section_resultants_tools.zip scripts. The CUF checkpoint must match
+checkpoint. The plotting options and output paths follow the v14.6.2
+source included in the benchmark baseline. The three resultant command
+interfaces refer to the shared versioned tools. The CUF checkpoint must match
 the case material and loading; it does not contain authoritative metadata
 for these inputs. Recheck the full workflow if any model, mesh or software
 version is changed.
