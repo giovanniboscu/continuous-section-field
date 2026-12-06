@@ -33,7 +33,7 @@ Tapered, variable-material model
 Repeat the same analyses and verification procedures
 ```
 
-The repository also includes the completed [I-Shape_tapered_variable](I-Shape_tapered_variable/) directory. It is the reference snapshot of the transformation demonstrated in Section 7, supplied so that the reader can reproduce the final configuration directly or compare it with a configuration created independently. In the tutorial narrative, however, the reader starts from [I-Shape_prismatic_constant](I-Shape_prismatic_constant/) and creates the second scenario.
+The repository also includes the completed [I-Shape_tapered_variable](I-Shape_tapered_variable/) directory. It is the reference snapshot of the transformation demonstrated in Section 7, supplied so that the reader can reproduce the final configuration directly or compare it with a configuration created independently. In the tutorial, however, the reader starts from [I-Shape_prismatic_constant](I-Shape_prismatic_constant/) and creates the second scenario.
 
 This README is the **model-construction tutorial**: the reader starts from Case A, changes only the physical CSF file, and obtains Case B. The companion **Reproducibility - I-section benchmarks** guide is the **execution protocol**: it runs either supplied scenario with an identical `run_benchmark` function. The detailed commands and optional diagnostics are retained in [execution_commands_with_resultants.txt](execution_commands_with_resultants.txt). The reader should not confuse constructing a scenario with executing a scenario that has already been supplied.
 
@@ -41,7 +41,7 @@ This README is the **model-construction tutorial**: the reader starts from Case 
 
 There are two complementary paths, and they lead to the same Case B physical input:
 
-1. **Model-construction demonstration (main narrative):** solve Case A, copy only its `models/`, `problems/` and `cases/` input directories, modify `CSF.sections.S1` in the copied `models/model_cuf.yaml`, and run the unchanged analysis workflow on the resulting local scenario. This demonstrates that **only one CSF file needs modification**.
+1. **Model-construction demonstration :** solve Case A, copy only its `models/`, `problems/` and `cases/` input directories, modify `CSF.sections.S1` in the copied `models/model_cuf.yaml`, and run the unchanged analysis workflow on the resulting local scenario. This demonstrates that **only one CSF file needs modification**.
 2. **Direct numerical reproduction:** run the two ready-made directories, `I-Shape_prismatic_constant` and `I-Shape_tapered_variable`, using the Reproducibility guide. No model file is modified in this route; it checks the supplied benchmark results.
 
 Both paths use `solution_eq1.cuf.npz` and OpenSees H8 with `--nx 80 --nu 6 --nv 6` (25,920 elements). Case A alone additionally runs the Table 9-derived L9/Maclaurin displacement-extrema check. Convergence of mesh, order and stress-recovery quadrature is a separate numerical assessment, not an outcome of repeating this workflow.
