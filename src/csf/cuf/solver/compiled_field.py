@@ -1,4 +1,5 @@
-# Version: CSF-CUF compiled displacement field v26 - 2026-10-10
+# Version: CSF-CUF compiled displacement field v27 - 2026-12-01
+# Changelog v27: optional generic harmonic longitudinal representation (NPZ v6).
 # Revision-ID: c5d87e8d-9cf1-4ce2-b702-6a24cc7707ae
 # Changelog v26:
 # - Generic format v5: solved physical field in moving isoparametric domains.
@@ -51,8 +52,12 @@ expansion object is retained or required after this representation is created.
 The moving-domain vertex trajectories describe the support of the solved field,
 not a reference to the original CSF model.
 
+Version 6: exact longitudinal harmonic shapes on t=(xi+1)/2, combined
+with any supported transverse representation. The archive stores angular
+frequencies and rows of [constant, cosine, sine] coefficients.
+
 Analytical derivatives of ``u_i`` with respect to ``x``, ``y`` and ``z`` are
-evaluated directly from these polynomial coefficients.  Derivative samples are
+evaluated directly from these mathematical coefficients.  Derivative samples are
 not stored in the checkpoint.
 """
 
@@ -72,12 +77,14 @@ _VARIABLE_FORMAT_VERSION = 2
 _SEGMENTED_FORMAT_VERSION = 3
 _SOLVED_FIELD_FORMAT_VERSION = 4
 _MOVING_SOLVED_FIELD_FORMAT_VERSION = 5
+_HARMONIC_FORMAT_VERSION = 6
 _SUPPORTED_FORMAT_VERSIONS = {
     _STATIC_FORMAT_VERSION,
     _VARIABLE_FORMAT_VERSION,
     _SEGMENTED_FORMAT_VERSION,
     _SOLVED_FIELD_FORMAT_VERSION,
     _MOVING_SOLVED_FIELD_FORMAT_VERSION,
+    _HARMONIC_FORMAT_VERSION,
 }
 
 
@@ -91,6 +98,7 @@ class CompiledDisplacementField:
         element_x_ends,
         element_coefficients,
         longitudinal_shape_coefficients,
+        longitudinal_harmonic_frequencies=None,
         transverse_power_coefficients=None,
         transverse_x_power_coefficients=None,
         transverse_segment_boundaries=None,
@@ -108,6 +116,11 @@ class CompiledDisplacementField:
         self._longitudinal_shape_coefficients = np.asarray(
             longitudinal_shape_coefficients,
             dtype=float,
+        )
+
+        self._longitudinal_harmonic_frequencies = (
+            None if longitudinal_harmonic_frequencies is None else
+            np.asarray(longitudinal_harmonic_frequencies, dtype=float)
         )
 
         if transverse_power_coefficients is None:
@@ -171,6 +184,10 @@ class CompiledDisplacementField:
 
         self._metadata = dict(metadata or {})
         self._validate()
+        if self._longitudinal_harmonic_frequencies is not None:
+            self._metadata.update({"format": _FORMAT_NAME,
+                                   "format_version": _HARMONIC_FORMAT_VERSION,
+                                   "longitudinal_representation": "harmonic_t"})
 
         values = [
             self._element_x_starts,
@@ -178,6 +195,8 @@ class CompiledDisplacementField:
             self._element_coefficients,
             self._longitudinal_shape_coefficients,
         ]
+        if self._longitudinal_harmonic_frequencies is not None:
+            values.append(self._longitudinal_harmonic_frequencies)
         if self._transverse_power_coefficients is not None:
             values.append(self._transverse_power_coefficients)
         if self._transverse_x_power_coefficients is not None:
@@ -442,6 +461,7 @@ class CompiledDisplacementField:
 
         Static polynomial bases use checkpoint v1.  Smooth longitudinal
         polynomial dependence uses v2.  Piecewise transverse laws use v3.
+        Harmonic longitudinal exports use v6 with supported transverse forms.
         Unsupported expansions return ``None`` and remain on the normal
         in-memory path.
 
@@ -508,29 +528,29 @@ class CompiledDisplacementField:
                                 element_index, local_node, tau - 1, component
                             ] = solved_dofs[dof]
 
-        longitudinal_exporter = getattr(
-            elements[0].basis,
-            "power_coefficients",
-            None,
-        )
-        if not callable(longitudinal_exporter):
-            return None
-        longitudinal_coefficients = longitudinal_exporter()
+        longitudinal_exporter = getattr(elements[0].basis, "power_coefficients", None)
+        longitudinal_coefficients = longitudinal_exporter() if callable(longitudinal_exporter) else None
+        harmonic_frequencies = None
         if longitudinal_coefficients is None:
-            return None
-        longitudinal_coefficients = np.asarray(
-            longitudinal_coefficients,
-            dtype=float,
+            harmonic_exporter = getattr(elements[0].basis, "harmonic_coefficients", None)
+            harmonic = harmonic_exporter() if callable(harmonic_exporter) else None
+            if harmonic is None:
+                return None
+            harmonic_frequencies, longitudinal_coefficients = harmonic
+            harmonic_frequencies = np.asarray(harmonic_frequencies, dtype=float)
+            for element in elements[1:]:
+                if element.basis is elements[0].basis:
+                    continue
+                export = getattr(element.basis, "harmonic_coefficients", None)
+                other = export() if callable(export) else None
+                if (other is None or
+                    not np.array_equal(other[0], harmonic_frequencies) or
+                    not np.array_equal(other[1], longitudinal_coefficients)):
+                    raise ValueError("harmonic checkpoint requires a common longitudinal basis")
+        longitudinal_coefficients = np.asarray(longitudinal_coefficients, dtype=float)
+        cls._validate_longitudinal_representation(
+            longitudinal_coefficients, harmonic_frequencies, local_node_count
         )
-        if (
-            longitudinal_coefficients.ndim != 2
-            or longitudinal_coefficients.shape[0] != local_node_count
-            or not np.all(np.isfinite(longitudinal_coefficients))
-        ):
-            raise ValueError(
-                "longitudinal basis power_coefficients() returned an invalid "
-                "checkpoint representation"
-            )
 
         # New generic solved-field path.  A transverse expansion may expose an
         # exact, self-contained mathematical representation through the optional
@@ -603,6 +623,7 @@ class CompiledDisplacementField:
                         element_x_starts=[el.x_start for el in elements],
                         element_x_ends=[el.x_end for el in elements],
                         longitudinal_shape_coefficients=longitudinal_coefficients,
+                        longitudinal_harmonic_frequencies=harmonic_frequencies,
                         domain_vertex_endpoints=domain_vertices,
                         nodal_domain_natural_coefficients=solved_field_coefficients,
                         domain_x_bounds=x_bounds,
@@ -696,6 +717,7 @@ class CompiledDisplacementField:
                     element_x_starts=[element.x_start for element in elements],
                     element_x_ends=[element.x_end for element in elements],
                     longitudinal_shape_coefficients=longitudinal_coefficients,
+                    longitudinal_harmonic_frequencies=harmonic_frequencies,
                     domain_vertices=domain_vertices,
                     nodal_domain_power_coefficients=solved_field_coefficients,
                     metadata=combined_metadata,
@@ -759,6 +781,7 @@ class CompiledDisplacementField:
             element_x_ends=[element.x_end for element in elements],
             element_coefficients=element_coefficients,
             longitudinal_shape_coefficients=longitudinal_coefficients,
+            longitudinal_harmonic_frequencies=harmonic_frequencies,
             transverse_power_coefficients=transverse_coefficients,
             transverse_x_power_coefficients=transverse_x_coefficients,
             transverse_segment_boundaries=transverse_segment_boundaries,
@@ -777,6 +800,7 @@ class CompiledDisplacementField:
         longitudinal_shape_coefficients,
         domain_vertices,
         nodal_domain_power_coefficients,
+        longitudinal_harmonic_frequencies=None,
         metadata=None,
     ):
         """Create checkpoint v4 from an already-compiled physical solution.
@@ -813,8 +837,7 @@ class CompiledDisplacementField:
         if solved.shape[-1] != 3:
             raise ValueError("solved field coefficients require 3 components")
         local_node_count = int(solved.shape[1])
-        if longitudinal.shape != (local_node_count, local_node_count):
-            raise ValueError("longitudinal coefficients have invalid shape")
+        cls._validate_longitudinal_representation(longitudinal, longitudinal_harmonic_frequencies, local_node_count)
         if vertices.ndim != 3 or vertices.shape[0] != solved.shape[2] or vertices.shape[2] != 2:
             raise ValueError(
                 "domain_vertices must have shape (domain, vertex, 2) and match "
@@ -845,6 +868,7 @@ class CompiledDisplacementField:
             element_x_ends=ends,
             element_coefficients=placeholder,
             longitudinal_shape_coefficients=longitudinal,
+            longitudinal_harmonic_frequencies=longitudinal_harmonic_frequencies,
             solved_domain_vertices=vertices,
             solved_nodal_domain_power_coefficients=solved,
             metadata=combined_metadata,
@@ -854,6 +878,7 @@ class CompiledDisplacementField:
     def from_solved_moving_field_data(
         cls, *, element_x_starts, element_x_ends,
         longitudinal_shape_coefficients, domain_vertex_endpoints,
+        longitudinal_harmonic_frequencies=None,
         nodal_domain_natural_coefficients, domain_x_bounds, metadata=None,
     ):
         """Construct a standalone moving-domain solved field (format v5).
@@ -875,8 +900,7 @@ class CompiledDisplacementField:
             raise ValueError("moving domain vertex endpoints shape mismatch")
         if bounds.shape != (2,) or not bounds[0] < bounds[1]:
             raise ValueError("moving domain x_bounds invalid")
-        if longitudinal.shape != (solved.shape[1], solved.shape[1]):
-            raise ValueError("moving solved field longitudinal basis mismatch")
+        cls._validate_longitudinal_representation(longitudinal, longitudinal_harmonic_frequencies, solved.shape[1])
         placeholder = np.zeros((starts.size, solved.shape[1], 0, 3))
         combined_metadata = dict(metadata or {})
         combined_metadata.update({
@@ -889,6 +913,7 @@ class CompiledDisplacementField:
             element_x_starts=starts, element_x_ends=element_x_ends,
             element_coefficients=placeholder,
             longitudinal_shape_coefficients=longitudinal,
+            longitudinal_harmonic_frequencies=longitudinal_harmonic_frequencies,
             moving_domain_vertex_endpoints=vertices,
             solved_nodal_domain_natural_coefficients=solved,
             moving_domain_x_bounds=bounds,
@@ -910,6 +935,34 @@ class CompiledDisplacementField:
             denominator = np.prod(nodes[index] - other_nodes)
             result[index, :] = np.poly(other_nodes)[::-1] / denominator
         return result
+
+    @staticmethod
+    def _validate_longitudinal_representation(coefficients, frequencies, size):
+        coefficients = np.asarray(coefficients, dtype=float)
+        if frequencies is None:
+            width = size
+        else:
+            frequencies = np.asarray(frequencies, dtype=float)
+            if (frequencies.ndim != 1 or frequencies.size < 1 or
+                not np.all(np.isfinite(frequencies)) or np.any(frequencies <= 0) or
+                np.any(np.diff(frequencies) <= 0)):
+                raise ValueError("invalid longitudinal harmonic frequencies")
+            width = 1 + 2 * frequencies.size
+        if coefficients.shape != (size, width) or not np.all(np.isfinite(coefficients)):
+            raise ValueError("invalid longitudinal checkpoint coefficients")
+
+    def _longitudinal_values_and_derivatives(self, xi):
+        omega = self._longitudinal_harmonic_frequencies
+        if omega is None:
+            values, derivatives = self._powers_and_derivatives(
+                xi, self._longitudinal_shape_coefficients.shape[1])
+        else:
+            phase = omega * (xi + 1.0) / 2.0
+            cosine, sine = np.cos(phase), np.sin(phase)
+            values = np.concatenate(([1.0], cosine, sine))
+            derivatives = np.concatenate(([0.0], -0.5*omega*sine, 0.5*omega*cosine))
+        c = self._longitudinal_shape_coefficients
+        return c @ values, c @ derivatives
 
     def _validate(self) -> None:
         starts = self._element_x_starts
@@ -938,8 +991,7 @@ class CompiledDisplacementField:
             raise ValueError("element coefficients have invalid shape")
         if coefficients.shape[3] != 3:
             raise ValueError("displacement coefficients require 3 components")
-        if longitudinal.shape != (coefficients.shape[1], coefficients.shape[1]):
-            raise ValueError("longitudinal coefficients have invalid shape")
+        self._validate_longitudinal_representation(longitudinal, self._longitudinal_harmonic_frequencies, coefficients.shape[1])
 
         has_static = transverse is not None
         has_variable = transverse_x is not None
@@ -1102,14 +1154,8 @@ class CompiledDisplacementField:
         length = end - start
         xi = 2.0 * (x - start) / length - 1.0
 
-        xi_powers, xi_derivatives = self._powers_and_derivatives(
-            xi,
-            self._longitudinal_shape_coefficients.shape[1],
-        )
-        shape_values = self._longitudinal_shape_coefficients @ xi_powers
-        shape_derivatives_x = (
-            self._longitudinal_shape_coefficients @ xi_derivatives
-        ) * (2.0 / length)
+        shape_values, shape_derivatives_x = self._longitudinal_values_and_derivatives(xi)
+        shape_derivatives_x *= 2.0 / length
 
         coefficients = self._element_coefficients[index]
         amplitudes = np.tensordot(shape_values, coefficients, axes=(0, 0))
@@ -1302,11 +1348,8 @@ class CompiledDisplacementField:
         start = self._element_x_starts[element]
         end = self._element_x_ends[element]
         xi = 2.0 * (x - start) / (end - start) - 1.0
-        xi_powers, xi_derivatives = self._powers_and_derivatives(
-            xi, self._longitudinal_shape_coefficients.shape[1]
-        )
-        shape = self._longitudinal_shape_coefficients @ xi_powers
-        shape_x = (self._longitudinal_shape_coefficients @ xi_derivatives) * (2/(end-start))
+        shape, shape_x = self._longitudinal_values_and_derivatives(xi)
+        shape_x *= 2.0 / (end-start)
         vertices = self.domain_vertices_at(x)
         domain = self._solved_field_domain_index(
             y, z, require_unique=require_unique_domain, domain_index=domain_index,
@@ -1404,13 +1447,8 @@ class CompiledDisplacementField:
         end = float(self._element_x_ends[index])
         length = end - start
         xi = 2.0 * (x - start) / length - 1.0
-        xi_powers, xi_derivatives = self._powers_and_derivatives(
-            xi, self._longitudinal_shape_coefficients.shape[1]
-        )
-        shape_values = self._longitudinal_shape_coefficients @ xi_powers
-        shape_derivatives_x = (
-            self._longitudinal_shape_coefficients @ xi_derivatives
-        ) * (2.0 / length)
+        shape_values, shape_derivatives_x = self._longitudinal_values_and_derivatives(xi)
+        shape_derivatives_x *= 2.0 / length
         domain = self._solved_field_domain_index(
             y, z, require_unique=require_unique_domain, domain_index=domain_index
         )
@@ -1553,11 +1591,7 @@ class CompiledDisplacementField:
         end = float(self._element_x_ends[index])
         xi = 2.0 * (x - start) / (end - start) - 1.0
 
-        xi_powers = np.power(
-            xi,
-            np.arange(self._longitudinal_shape_coefficients.shape[1]),
-        )
-        shape_values = self._longitudinal_shape_coefficients @ xi_powers
+        shape_values, _ = self._longitudinal_values_and_derivatives(xi)
         amplitudes = np.tensordot(
             shape_values,
             self._element_coefficients[index],
@@ -1615,6 +1649,11 @@ class CompiledDisplacementField:
         return self.section_evaluator(float(x))(float(y), float(z))
 
     def _format_version(self) -> int:
+        if self._longitudinal_harmonic_frequencies is not None:
+            return _HARMONIC_FORMAT_VERSION
+        return self._transverse_format_version()
+
+    def _transverse_format_version(self) -> int:
         if self._solved_nodal_domain_natural_coefficients is not None:
             return _MOVING_SOLVED_FIELD_FORMAT_VERSION
         if self._solved_nodal_domain_power_coefficients is not None:
@@ -1635,7 +1674,7 @@ class CompiledDisplacementField:
 
         path = Path(path).resolve()
         path.parent.mkdir(parents=True, exist_ok=True)
-        format_version = self._format_version()
+        format_version = self._transverse_format_version()
 
         descriptor, temporary_name = tempfile.mkstemp(
             dir=path.parent,
@@ -1653,6 +1692,9 @@ class CompiledDisplacementField:
                         self._longitudinal_shape_coefficients
                     ),
                 }
+
+                if self._longitudinal_harmonic_frequencies is not None:
+                    payload["longitudinal_harmonic_frequencies"] = self._longitudinal_harmonic_frequencies
 
                 if format_version == _MOVING_SOLVED_FIELD_FORMAT_VERSION:
                     payload["moving_domain_vertex_endpoints"] = self._moving_domain_vertex_endpoints
@@ -1764,6 +1806,10 @@ class CompiledDisplacementField:
                 element_coefficients=archive["element_coefficients"],
                 longitudinal_shape_coefficients=(
                     archive["longitudinal_shape_coefficients"]
+                ),
+                longitudinal_harmonic_frequencies=(
+                    archive["longitudinal_harmonic_frequencies"]
+                    if "longitudinal_harmonic_frequencies" in names else None
                 ),
                 metadata=None,
             )

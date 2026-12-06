@@ -1,4 +1,4 @@
-# Version: CSF-CUF Navier-harmonic nodal longitudinal basis v1 - 2026-11-21
+# Version: CSF-CUF Navier-harmonic nodal longitudinal basis v2 - 2026-12-01
 """Nodal C0 trigonometric longitudinal basis containing Navier half-waves.
 
 This is a *finite-element shape-function basis*, not the global modal Navier
@@ -126,8 +126,22 @@ class NavierNodalLongitudinalBasis(NodalC0LongitudinalBasis):
             raise ValueError("coefficient_polynomial_degree must be >= 0")
         return 3 * self.order + 6 + (degree + 1) // 2
 
-    # power_coefficients() intentionally inherits None; trigonometric shapes
-    # must never be serialized as a false polynomial displacement checkpoint.
+    def harmonic_coefficients(self) -> tuple[np.ndarray, np.ndarray]:
+        """Exact DST-I cardinal shapes in a generic harmonic representation."""
+        omega = np.pi * np.arange(1, max(2, self._order), dtype=float)
+        k = omega.size
+        c = np.zeros((self.size, 1 + 2*k), dtype=float)
+        c[0, 0] = c[-1, 0] = 0.5
+        c[0, 1] = 0.5
+        c[-1, 1] = -0.5
+        bubbles = (2.0 / self._order) * self._sine_table
+        c[1:-1, 1+k:1+k+self._frequencies.size] = bubbles
+        c[0, 1+k:1+k+self._frequencies.size] = -self._left_samples @ bubbles
+        c[-1, 1+k:1+k+self._frequencies.size] = -self._right_samples @ bubbles
+        return omega, c
+
+    # power_coefficients() intentionally inherits None: no polynomial fitting.
+
 
 
 def _build(*, order: int, options: dict) -> NavierNodalLongitudinalBasis:

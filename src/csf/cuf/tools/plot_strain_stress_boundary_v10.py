@@ -1,4 +1,9 @@
-# Version: CSF-CUF plot_strain_stress_boundary v14.6.2 OpenSees native NPZ compatibility - 2026-11-28
+# Version: CSF-CUF plot_strain_stress_boundary v14.8.0 - 2026-12-05
+# Revision-ID: 1d3c5db4-f269-4904-b1df-a790d6862f5b
+# Based on v14.7.0 (Revision-ID: 8b8362c3-badc-4c7b-abe6-e2034e68ae20).
+# v14.8.0: Replace averaged shear plots with pointwise tau_xz(x0,y0,z).
+#           Retain actual material/FEM traces and gaps; remove obsolete shear plots.
+#           Existing longitudinal, Gauss, map and perimeter algorithms unchanged.
 # v14.6.2: Read native gauss_stress from the CSF-driven stdBrick exporter.
 #          Map integration points using the discrete H8 geometry and the
 #          declared OpenSees ordering; permute components without stress recovery.
@@ -42,7 +47,7 @@
 # v14.1: Gauss plot-mode compares only FEM integration points selected for plot trajectories.
 # v14: native OpenSees Gauss comparison + element-material boundary stresses.
 # v13 moving-domain and polygon-side handling remain unchanged.
-# Revision-ID: 3d473863-6913-41ef-86fc-17b62bec99a8
+# Previous Revision-ID: 3d473863-6913-41ef-86fc-17b62bec99a8
 #
 # Changelog v13:
 # - Recognize moving solved-field v5 through domain_vertices_at(x).
@@ -146,6 +151,21 @@ Optional perimeter-only mode (v14.5.0):
     taking precedence. No map grids, map fields, map NPZ or map PNGs are produced.
     Map grid settings are unused in this mode. --no-plots still saves perimeter
     NPZ/CSV data. Files left by earlier runs are never deleted automatically.
+
+Pointwise height shear profile (v14.8.0; replaces the averaged v14.7.0 plots):
+    --transverse-x X --transverse-shear-profile samples signed tau_xz(X,Y,z)
+    at fixed Y (--transverse-shear-profile-y, default 0). The longitudinal
+    plane y=Y cuts the web when Y lies within it; x=X selects one height line.
+    Material intervals come from the CSF section at X, including child/void
+    exclusions. No width/thickness/longitudinal averaging or quadrature.
+    --transverse-shear-profile-only skips maps and perimeters. Optional H8/H20
+    overlays evaluate exactly the same physical points, retaining every
+    material and element trace. Straight/tapered rectangular FEM slices only.
+    No Gauss stress extrapolation, smoothing or forced stress continuity.
+    Optional --shear-length-unit / --shear-stress-unit label axes without
+    changing numbers. The previous tau_xy band and averaged tau_xz PNG/CSV
+    files are removed from the current shear_profile output directory after
+    successful extraction/export. Other plot workflows remain available.
 """
 
 from __future__ import annotations
@@ -3242,6 +3262,477 @@ def _plot_transverse_perimeter_datasets(samples, targets, dpi: int, *, figure_cs
             print(f"[perimeter] 12 strain/stress plots: {polygon_dir}", flush=True)
 
 
+# Pointwise height profiles on a longitudinal slice through the section.
+def _shear_unique_breaks(values, tol):
+    ordered = sorted(float(v) for v in values)
+    result = []
+    for value in ordered:
+        if not result or value - result[-1] > tol:
+            result.append(value)
+    return np.asarray(result, dtype=float)
+
+
+def _shear_fem_section_layers(fem, x, tol):
+    """Exact rectangular slice footprints of straight/tapered H8/H20 bricks.
+
+    At an internal longitudinal interface the two traces remain separate. A
+    warped/nonrectangular slice is deliberately rejected, not approximated by
+    a bounding box. The existing FEM3D loader validates H20 midside positions.
+    """
+    layers = {}
+    for ei in np.flatnonzero((fem.low[:, 0] <= x + tol) & (fem.high[:, 0] >= x - tol)):
+        corners = np.asarray(fem.coords[ei, :8], dtype=float)
+        xa, xb = float(corners[:, 0].min()), float(corners[:, 0].max())
+        if xb - xa <= tol:
+            raise ValueError(f"Degenerate FEM longitudinal extent in element {fem.ids[ei]}")
+        start = corners[np.abs(corners[:, 0] - xa) <= tol]
+        end = corners[np.abs(corners[:, 0] - xb) <= tol]
+        def rectangle(face):
+            if len(face) != 4:
+                return False
+            p = face[:, 1:]
+            lo, hi = p.min(axis=0), p.max(axis=0)
+            if np.any(hi-lo <= tol):
+                return False
+            targets = np.asarray([(y,z) for y in (lo[0],hi[0]) for z in (lo[1],hi[1])])
+            return all(np.count_nonzero(np.max(np.abs(p-q),axis=1) <= tol) == 1 for q in targets)
+        if not rectangle(start) or not rectangle(end):
+            raise ValueError(f"Shear profile FEM element {fem.ids[ei]} needs rectangular fixed-x faces")
+        # For a true straight-sided tapered rectangle, corresponding corners
+        # must retain their lower/upper transverse labels. Verify the H8 edge
+        # topology rather than accepting a twisted element's bounding box.
+        longitudinal_axes = np.flatnonzero([
+            np.all(np.abs(corners[fem.SIGNS[:, j] < 0, 0] - xa) <= tol)
+            and np.all(np.abs(corners[fem.SIGNS[:, j] > 0, 0] - xb) <= tol)
+            or np.all(np.abs(corners[fem.SIGNS[:, j] < 0, 0] - xb) <= tol)
+            and np.all(np.abs(corners[fem.SIGNS[:, j] > 0, 0] - xa) <= tol)
+            for j in range(3)])
+        if len(longitudinal_axes) != 1:
+            raise ValueError(f"FEM element {fem.ids[ei]} has no unique longitudinal natural axis")
+        j = int(longitudinal_axes[0])
+        transverse_axes = [k for k in range(3) if k != j]
+        for i in np.flatnonzero(np.abs(corners[:,0]-xa) <= tol):
+            match = np.flatnonzero((np.abs(corners[:,0]-xb) <= tol) &
+                       np.all(fem.SIGNS[:,transverse_axes] == fem.SIGNS[i,transverse_axes],axis=1))
+            if len(match) != 1:
+                raise ValueError("Invalid longitudinal H8 corner correspondence")
+            p, q = corners[i,1:], corners[match[0],1:]
+            if np.any((np.abs(p-start[:,1:].min(axis=0)) <= tol) !=
+                      (np.abs(q-end[:,1:].min(axis=0)) <= tol)):
+                raise ValueError(f"FEM element {fem.ids[ei]} twists between transverse faces")
+        t = np.clip((x-xa)/(xb-xa), 0.0, 1.0)
+        lo = (1-t)*start[:,1:].min(axis=0) + t*end[:,1:].min(axis=0)
+        hi = (1-t)*start[:,1:].max(axis=0) + t*end[:,1:].max(axis=0)
+        side = "right" if abs(x-xa) <= tol else "left" if abs(x-xb) <= tol else "interior"
+        layers.setdefault(side, []).append((int(ei), lo, hi))
+    if not layers:
+        raise ValueError(f"No FEM3D section at x={x:g}")
+    if "interior" in layers and len(layers) > 1:
+        raise ValueError("Nonmatching longitudinal FEM layers at the selected x; choose an interior station")
+    return {side: (np.asarray([r[0] for r in cells], dtype=int),
+                   np.asarray([r[1] for r in cells]), np.asarray([r[2] for r in cells]))
+            for side, cells in sorted(layers.items())}
+
+
+def _shear_ring_y_sides(ring, y, z, tol):
+    """Local material availability on each side of a vertical boundary.
+
+    Intersect the horizontal line at an OPEN z-interval midpoint. The symbolic
+    left/right limits use endpoint comparisons, without shifting a stress point.
+    """
+    crossings = []
+    for a, b in zip(ring, np.roll(ring, -1, axis=0)):
+        if (a[1] > z) != (b[1] > z):
+            crossings.append(float(a[0] + (z - a[1]) * (b[0] - a[0]) / (b[1] - a[1])))
+    crossings.sort()
+    if len(crossings) % 2:
+        raise ValueError("Invalid polygon intersection while selecting a material-side trace")
+    intervals = list(zip(crossings[::2], crossings[1::2]))
+    left = any(a < y - tol and y <= b + tol for a, b in intervals)
+    right = any(a - tol <= y and y < b - tol for a, b in intervals)
+    return left, right
+
+
+def _shear_line_segments(domains, y, tol):
+    """Closed material-side intersections with (y,z), with y fixed.
+
+    Unlike integration chords, boundary-coincident lines retain BOTH material
+    traces. Only positive-length intervals are sampled. Child interiors are
+    excluded. A child boundary retains a parent trace only when actual parent
+    material remains locally on at least one side.
+    """
+    segments = []
+    for pi, exterior, children in domains:
+        cuts = []
+        for ring in (exterior, *children):
+            for a, b in zip(ring, np.roll(ring, -1, axis=0)):
+                if abs(a[0] - y) <= tol:
+                    cuts.append(a[1])
+                if abs(b[0] - y) <= tol:
+                    cuts.append(b[1])
+                if min(a[0], b[0]) < y < max(a[0], b[0]):
+                    fraction = (y - a[0]) / (b[0] - a[0])
+                    cuts.append(a[1] + fraction * (b[1] - a[1]))
+        cuts = _shear_unique_breaks(cuts, tol)
+        current = []
+        for a, b in zip(cuts[:-1], cuts[1:]):
+            if b - a <= tol:
+                continue
+            point = np.array([[y, a + 0.5 * (b - a)]])
+            outer = int(_perimeter_locations(point, exterior, tol)[0])
+            inner = [int(_perimeter_locations(point, child, tol)[0]) for child in children]
+            if outer < 0 or any(location > 0 for location in inner):
+                continue
+            trace = "boundary" if outer == 0 or 0 in inner else "interior"
+            if trace == "boundary":
+                available = list(_shear_ring_y_sides(exterior, y, point[0, 1], tol))
+                for child in children:
+                    child_sides = _shear_ring_y_sides(child, y, point[0, 1], tol)
+                    available = [present and not excluded
+                                 for present, excluded in zip(available, child_sides)]
+                if not any(available):
+                    continue
+            if current and abs(current[-1]["z_max"] - a) <= tol and current[-1]["domain_trace"] == trace:
+                current[-1]["z_max"] = float(b)
+            else:
+                current.append(dict(polygon_index=int(pi), z_min=float(a),
+                                    z_max=float(b), domain_trace=trace))
+        segments.extend(current)
+    segments.sort(key=lambda item: (item["z_min"], item["z_max"], item["polygon_index"]))
+    for i, first in enumerate(segments):
+        for second in segments[i + 1:]:
+            if second["z_min"] >= first["z_max"] - tol:
+                break
+            if (first["domain_trace"] == second["domain_trace"] == "interior"
+                    and first["polygon_index"] != second["polygon_index"]):
+                raise ValueError("Overlapping net CSF material interiors on the requested shear line")
+    return segments
+
+
+def _shear_net_rectangle_overlap(exterior, children, low, high):
+    """Positive-area net material overlap, used only to select FEM traces."""
+    origin = np.asarray(low, dtype=float)
+    physical_span = np.asarray(high, dtype=float) - origin
+    scale = max(float(np.max(physical_span)), float(np.ptp(exterior, axis=0).max()),
+                np.finfo(float).tiny)
+    span = physical_span / scale
+    bounds = (0.0, float(span[0]), 0.0, float(span[1]))
+    def area(ring):
+        # Normalize before using the shared clipper's legacy tolerance floor.
+        # This leaves all older callers unchanged and makes this test invariant
+        # to a uniform change of physical length units.
+        clipped = _clip_polygon_to_rectangle((np.asarray(ring) - origin) / scale, bounds)
+        return _polygon_area_centroid(clipped)[0] if len(clipped) >= 3 else 0.0
+    outer_area = area(exterior)
+    net_area = outer_area - sum(area(child) for child in children)
+    area_tol = 256 * np.finfo(float).eps * max(outer_area, float(np.prod(span)),
+                                              np.finfo(float).tiny)
+    if net_area < -area_tol:
+        raise ValueError("Inconsistent excluded CSF child areas in a FEM section")
+    return net_area > area_tol
+
+
+def _shear_fem_line_pieces(layers, domains, segments, y, tol):
+    """Exact cell intervals, including both sides of any coincident mesh face."""
+    geometry = {pi: (exterior, children) for pi, exterior, children in domains}
+    result = {}
+    for sid, segment in enumerate(segments, 1):
+        a, b = segment["z_min"], segment["z_max"]
+        exterior, children = geometry[segment["polygon_index"]]
+        pieces = []
+        for side, (ids, lows, highs) in layers.items():
+            side_pieces = []
+            for ei, low, high in zip(ids, lows, highs):
+                left, right = max(a, float(low[1])), min(b, float(high[1]))
+                if not low[0] - tol <= y <= high[0] + tol or right - left <= tol:
+                    continue
+                if not _shear_net_rectangle_overlap(exterior, children, low, high):
+                    continue
+                side_pieces.append(dict(ei=int(ei), side=side, z_min=left, z_max=right))
+            # Coverage is a UNION: coincident y faces legitimately have several
+            # element-side values. They must not be averaged or counted as errors.
+            cursor = a
+            for piece in sorted(side_pieces, key=lambda item: (item["z_min"], item["z_max"])):
+                if piece["z_min"] > cursor + tol:
+                    raise ValueError(f"FEM {side} has a gap on CSF shear segment {sid}")
+                cursor = max(cursor, piece["z_max"])
+            if cursor < b - tol:
+                raise ValueError(f"FEM {side} does not cover CSF shear segment {sid}")
+            pieces.extend(side_pieces)
+        result[sid] = pieces
+    return result
+
+
+def _shear_profile_fields(field, bridge, x, points=201, *, y=0.0,
+                          fem=None, fem_stress_source="none"):
+    """Pointwise signed tau_xz(x,y,z), along physical height.
+
+    The visualization slice is the longitudinal plane y=constant. At the
+    selected x, sample its vertical material intersection. No quadrature,
+    stress averaging, smoothing, extrapolation or analytical beam profile.
+    """
+    x, y = float(x), float(y)
+    if not math.isfinite(y):
+        raise ValueError("--transverse-shear-profile-y must be finite")
+    if isinstance(points, bool) or not isinstance(points, (int, np.integer)) or points < 2:
+        raise ValueError("Shear profile points must be an integer >= 2")
+    start, end = map(float, bridge.longitudinal_domain())
+    if not (math.isfinite(x) and math.isfinite(start) and math.isfinite(end)
+            and start < end and start <= x <= end):
+        raise ValueError(f"Invalid shear-profile station x={x:g}")
+    scale = max(1.0, abs(start), abs(end))
+    if not np.allclose((field.x_start, field.x_end), (start, end), rtol=0.0,
+                       atol=64 * np.finfo(float).eps * scale):
+        raise ValueError("CUF checkpoint and CSF longitudinal intervals differ")
+    section = bridge.field.section(x)
+    weights = _section_absolute_weights(section)
+    lookup = validate_checkpoint_domain_lookups(field, bridge.field, (start, x))[x]
+    vertices = [np.asarray([(v.x, v.y) for v in p.vertices], dtype=float) for p in section.polygons]
+    public = tuple(bridge.section_provider.domains(x))
+    by_id = {int(domain.domain_id): domain for domain in public}
+    if (len(public) != len(vertices) or set(by_id) != set(range(1, len(vertices) + 1))
+            or not any(weight > 0 for weight in weights)):
+        raise ValueError("Missing or inconsistent CSF material domains")
+    domains, rings = [], []
+    for pi, (v, weight) in enumerate(zip(vertices, weights), 1):
+        domain = by_id[pi]
+        if not np.array_equal(v, np.asarray(domain.vertices, dtype=float)):
+            raise ValueError(f"CSF section/domain provider geometry differs for polygon {pi}")
+        if weight == 0.0:
+            continue
+        exterior = _validated_perimeter_ring(v, label=f"CSF domain {pi}")[0]
+        children = tuple(_validated_perimeter_ring(child, label=f"CSF child of {pi}")[0]
+                         for child in domain.excluded_vertices)
+        domains.append((pi, exterior, children))
+        rings.extend((exterior, *children))
+    tol = max(_perimeter_tolerance(ring) for ring in rings)
+    segments = _shear_line_segments(domains, y, tol)
+    if not segments:
+        raise ValueError(f"The line y={y:g} does not intersect a material interval at x={x:g}")
+    layers, pieces = {}, {}
+    if fem is not None:
+        if fem_stress_source not in ("element", "csf"):
+            raise ValueError("FEM shear profiles require element material metadata or explicit --fem-stress-from-csf")
+        if fem_stress_source == "element" and any(getattr(fem, key, None) is None
+                                                for key in ("element_E", "element_G", "element_nu")):
+            raise ValueError("Missing FEM element material for shear profiles")
+        layers = _shear_fem_section_layers(fem, x, 128 * np.finfo(float).eps * scale)
+        pieces = _shear_fem_line_pieces(layers, domains, segments, y, tol)
+    height = max(item["z_max"] for item in segments) - min(item["z_min"] for item in segments)
+    step = height / (points - 1)
+    provider = bridge.constitutive_provider
+    rows = []
+    for sid, segment in enumerate(segments, 1):
+        pi = segment["polygon_index"]
+        a, b = segment["z_min"], segment["z_max"]
+        count = max(2, int(math.ceil((b - a) / step)) + 1)
+        positions = list(np.linspace(a, b, count))
+        for piece in pieces.get(sid, ()):
+            positions.extend((piece["z_min"], piece["z_max"]))
+        positions = _shear_unique_breaks(positions, tol)
+        positions[0], positions[-1] = a, b
+        for sample_id, z in enumerate(positions):
+            z = float(z)
+            common = dict(panel_id=1, component="tau_xz", x=x, y=y, z=z,
+                          x_over_L=(x - start) / (end - start),
+                          coordinate_axis="z", coordinate=z,
+                          polygon_index=pi, polygon_name=str(section.polygons[pi - 1].name),
+                          checkpoint_domain_index=-1 if lookup is None else int(lookup[pi]),
+                          segment=sid, segment_z_min=a, segment_z_max=b,
+                          domain_trace=segment["domain_trace"], sample_id=sample_id)
+            sigma = _evaluate_cuf_state(field, provider, lookup, pi, x, y, z)[2]
+            rows.append(dict(common, series="CSF-CUF", element_id=-1,
+                             longitudinal_trace="checkpoint API",
+                             value=float(sigma[4]), stress_source="CSF constitutive law"))
+            if fem is None:
+                continue
+            recovered = {int(ei): (u, eps) for ei, u, eps in fem.evaluate(np.array([x, y, z]))}
+            requested = [piece for piece in pieces[sid]
+                         if piece["z_min"] - tol <= z <= piece["z_max"] + tol]
+            for piece in requested:
+                ei, side = piece["ei"], piece["side"]
+                if ei not in recovered:
+                    raise ValueError(f"FEM element {fem.ids[ei]} does not cover ({x:g}, {y:g}, {z:g})")
+                strain = np.asarray(recovered[ei][1], dtype=float)
+                C = (isotropic_element_C(fem.element_E[ei], fem.element_G[ei], fem.element_nu[ei])
+                     if fem_stress_source == "element" else np.asarray(provider.matrix(
+                         x=x, domain_id=pi, y=y, z=z), dtype=float))
+                if C.shape != (6, 6) or strain.shape != (6,) or not np.isfinite(C).all() or not np.isfinite(strain).all():
+                    raise ValueError("Invalid FEM shear constitutive/strain state")
+                sigma_fem = C @ strain
+                if not np.isfinite(sigma_fem).all():
+                    raise ValueError("Non-finite FEM stress on the shear line")
+                rows.append(dict(common, series=f"FEM3D ({side})",
+                                 element_id=int(fem.ids[ei]), longitudinal_trace=side,
+                                 value=float(sigma_fem[4]), stress_source=fem_stress_source))
+    return dict(x=x, y=y, x_over_L=(x - start) / (end - start), rows=rows,
+                vertices=vertices, weights=weights, segments=segments, points=int(points),
+                fem_stress_source=fem_stress_source if fem is not None else None,
+                fem_sides=list(layers), length_unit="model units", stress_unit="model units")
+
+
+def _remove_obsolete_shear_plots(output_dir):
+    """Remove only named artifacts of the replaced, averaged shear workflow."""
+    removed = []
+    for stem in ("tau_xz_transverse_shear_profile", "tau_xy_transverse_shear_profile",
+                 "engineering_shear_diagram"):
+        for path in (output_dir / f"{stem}.png", output_dir / f"{stem}.csv",
+                     figure_csv_path(output_dir / f"{stem}.png")):
+            if path.is_file():
+                path.unlink()
+                removed.append(path.name)
+    if removed:
+        print(f"[shear profile] removed obsolete shear figures/CSVs: {', '.join(removed)}", flush=True)
+
+
+def _save_shear_profiles(samples, output_dir, dpi, *, no_plots=False, figure_csv=True):
+    """Save ONE signed height profile, with geometry and exact material traces."""
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    rows = samples["rows"]
+    columns = list(rows[0])
+    with (output_dir / "sampled_shear_profiles.csv").open("w", newline="", encoding="utf-8") as out:
+        writer = csv.DictWriter(out, fieldnames=columns)
+        writer.writeheader()
+        writer.writerows(rows)
+    np.savez_compressed(output_dir / "sampled_shear_profiles.npz",
+                        **{key: np.asarray([row[key] for row in rows]) for key in columns})
+    summary = dict(
+        profile_schema="pointwise_height_v1", component="tau_xz",
+        x=samples["x"], y=samples["y"], x_over_L=samples["x_over_L"],
+        profile_points_target=samples["points"], material_segments=samples["segments"],
+        length_unit=samples.get("length_unit", "model units"),
+        stress_unit=samples.get("stress_unit", "model units"),
+        fem_stress_source=samples["fem_stress_source"], fem_longitudinal_traces=samples["fem_sides"],
+        definition="Signed pointwise tau_xz(x0,y0,z). y=y0 is a longitudinal slice; x=x0 selects its height profile.",
+        recovery="Direct checkpoint strain and constitutive stress. No width/thickness/longitudinal averaging, quadrature, smoothing or stress extrapolation.",
+        interfaces="Material domains and FEM elements retain their own traces. CUF longitudinal trace follows the compiled-field API. Curves never join different domains/elements or cross voids.",
+        sampling="Physical z points with exact material and FEM interval endpoints. Point count may exceed target to preserve interfaces.",
+    )
+    for key in ("checkpoint", "csf_yaml"):
+        if key in samples:
+            summary[key] = samples[key]
+    (output_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    path = output_dir / "tau_xz_height_profile.png"
+    if figure_csv:
+        _write_figure_csv(path, ["record_type", *columns], _append_panel_extrema(rows))
+    if not no_plots:
+        from matplotlib.patches import Polygon
+        all_yz = np.concatenate(samples["vertices"])
+        lower, upper = all_yz.min(axis=0), all_yz.max(axis=0)
+        yspan, zspan = upper - lower
+        h, fig_h, plot_w = 5.2, 6.7, 5.4
+        geom_w = min(8.0, max(1.35, h * yspan / zspan))
+        fig_w = 0.88 + geom_w + 0.48 + plot_w + 0.25
+        fig = plt.figure(figsize=(fig_w, fig_h))
+        geom = fig.add_axes([0.88 / fig_w, 0.83 / fig_h, geom_w / fig_w, h / fig_h])
+        ax = fig.add_axes([(0.88 + geom_w + 0.48) / fig_w, 0.83 / fig_h,
+                           plot_w / fig_w, h / fig_h], sharey=geom)
+        # Larger polygons first, so nested children/voids remain visible.
+        ordered = sorted(zip(samples["vertices"], samples["weights"]),
+                         key=lambda item: _polygon_area_centroid(item[0] - item[0][0])[0], reverse=True)
+        for vertices, weight in ordered:
+            geom.add_patch(Polygon(vertices, closed=True, facecolor="#e8ecf1" if weight else "white",
+                                   edgecolor="0.45", linewidth=0.7,
+                                   linestyle="-" if weight else "--", zorder=1))
+        zrange = 1.10 * zspan
+        yrange = max(1.10 * yspan, zrange * geom_w / h)
+        midpoint = 0.5 * (lower + upper)
+        geom.set_xlim(midpoint[0] - 0.5 * yrange, midpoint[0] + 0.5 * yrange)
+        geom.set_ylim(midpoint[1] - 0.5 * zrange, midpoint[1] + 0.5 * zrange)
+        for segment in samples["segments"]:
+            geom.plot([samples["y"], samples["y"]], [segment["z_min"], segment["z_max"]],
+                      color="#a51c30", linewidth=2.1, zorder=3)
+        length_unit = samples.get("length_unit", "model units")
+        stress_unit = samples.get("stress_unit", "model units")
+        geom.set_xlabel(f"y [{length_unit}]")
+        geom.set_ylabel(f"z [{length_unit}]")
+        geom.set_title(f"Section at x = {samples['x']:g}\nSampling line: y = {samples['y']:g}")
+        ax.tick_params(labelleft=False)
+        colors = {"CSF-CUF": "#1764ab", "FEM3D (interior)": "#d26a0c",
+                  "FEM3D (left)": "#d26a0c", "FEM3D (right)": "#29863f"}
+        groups = {}
+        for row in rows:
+            key = (row["series"], row["segment"], row["element_id"])
+            groups.setdefault(key, []).append(row)
+        seen = set()
+        for (series, _, _), selected in groups.items():
+            selected = sorted(selected, key=lambda row: row["z"])
+            label = series if series not in seen else None
+            seen.add(series)
+            z = [row["z"] for row in selected]
+            value = [row["value"] for row in selected]
+            ax.plot(value, z, color=colors[series], linewidth=1.6 if series == "CSF-CUF" else 1.0,
+                    linestyle="-" if series == "CSF-CUF" else "--",
+                    marker=None if series == "CSF-CUF" else ".", markersize=2.8,
+                    label=label)
+            # CUF endpoint dots make distinct material-side traces visible.
+            if series == "CSF-CUF":
+                ax.plot([value[0], value[-1]], [z[0], z[-1]], "o",
+                        color=colors[series], markersize=2.8)
+        ax.axvline(0, color="0.5", linewidth=0.8)
+        ax.set_xlabel(r"$\tau_{xz}$" + f" [{stress_unit}]")
+        ax.set_title(r"Shear stress along the height: $\tau_{xz}(x_0,y_0,z)$")
+        ax.grid(True, alpha=0.22)
+        ax.legend(fontsize=9, loc="best")
+        fig.text(0.5, 0.028,
+                 f"x = {samples['x']:g}; y = {samples['y']:g}  |  Pointwise stresses; material/element traces kept separate",
+                 ha="center", fontsize=9)
+        try:
+            fig.savefig(path, dpi=dpi, bbox_inches="tight")
+        finally:
+            plt.close(fig)
+    _remove_obsolete_shear_plots(output_dir)
+    # Do not leave a PNG/figure CSV from another y or a prior dataset when that
+    # export was explicitly disabled in this run.
+    if no_plots and path.is_file():
+        path.unlink()
+    if not figure_csv and figure_csv_path(path).is_file():
+        figure_csv_path(path).unlink()
+    print(f"[shear profile] pointwise tau_xz; x={samples['x']:g}, y={samples['y']:g}; "
+          f"material intervals={len(samples['segments'])}; outputs: {output_dir}", flush=True)
+
+
+def _transverse_shear_profiles_enabled(args):
+    return bool(getattr(args, "transverse_shear_profile", False)
+                or getattr(args, "transverse_shear_profile_only", False))
+
+
+def _validate_transverse_shear_arguments(args):
+    enabled = _transverse_shear_profiles_enabled(args)
+    points = getattr(args, "transverse_shear_profile_points", None)
+    y = getattr(args, "transverse_shear_profile_y", None)
+    order = getattr(args, "transverse_shear_profile_gauss_order", None)
+    if order is not None:
+        raise ValueError("--transverse-shear-profile-gauss-order was removed: the new pointwise height profile performs no integration. Remove this option.")
+    units = [getattr(args, key, None) for key in ("shear_length_unit", "shear_stress_unit")]
+    if not enabled and any(value is not None for value in (points, y, *units)):
+        raise ValueError("Shear profile sampling/unit options require a shear profile flag")
+    if enabled and args.transverse_x is None:
+        raise ValueError("Shear profiles require --transverse-x")
+    if points is not None and points < 2:
+        raise ValueError("Shear profile points must be >= 2")
+    if y is not None and not math.isfinite(y):
+        raise ValueError("--transverse-shear-profile-y must be finite")
+    if any(unit is not None and (not unit.strip() or "\n" in unit or "\r" in unit) for unit in units):
+        raise ValueError("Shear unit labels must be nonempty single-line strings")
+    if enabled and (getattr(args, "transverse_perimeter_only", False) or
+                    (getattr(args, "transverse_shear_profile_only", False) and _transverse_perimeters_enabled(args))):
+        raise ValueError("Shear-profile-only and perimeter workflows cannot be combined with another ONLY flag; use additive flags for maps + both")
+
+
+def _recover_shear_profiles(checkpoint, csf_yaml, x, points, *, y=0.0,
+                            fem=None, fem_stress_source="none"):
+    from csf.cuf.csf_bridge import CSFCUFModelBridge
+    from csf.cuf.solver.compiled_field import CompiledDisplacementField
+    samples = _shear_profile_fields(CompiledDisplacementField.load(checkpoint),
+                                    CSFCUFModelBridge.from_yaml(csf_yaml), x, points, y=y,
+                                    fem=fem, fem_stress_source=fem_stress_source)
+    samples.update(checkpoint=str(Path(checkpoint).resolve()),
+                   csf_yaml=str(Path(csf_yaml).resolve()))
+    return samples
+
+
 def _transverse_perimeters_enabled(args) -> bool:
     """Recognize either opt-in flag, including older programmatic namespaces."""
     return bool(getattr(args, "transverse_perimeter", False)
@@ -3267,11 +3758,14 @@ def _validate_transverse_perimeter_arguments(args):
 
 
 def run_transverse_mode(args, checkpoints: list[Path], output_root: Path):
-    """Run CUF maps and/or CUF/FEM perimeters, never the longitudinal loop."""
+    """Run fixed-x maps, perimeters and/or shear profiles, never the longitudinal loop."""
     _validate_transverse_perimeter_arguments(args)
+    _validate_transverse_shear_arguments(args)
+    shear_only = bool(getattr(args, "transverse_shear_profile_only", False))
+    shear_enabled = _transverse_shear_profiles_enabled(args)
     perimeter_only = bool(getattr(args, "transverse_perimeter_only", False))
     # Unused map densities must not trigger map validation or grid allocation.
-    if not perimeter_only:
+    if not perimeter_only and not shear_only:
         if args.transverse_grid < 2:
             raise ValueError("--transverse-grid must be >= 2")
         if args.transverse_vector_grid < 1:
@@ -3285,12 +3779,11 @@ def run_transverse_mode(args, checkpoints: list[Path], output_root: Path):
         )
     if (args.fem_stress_from_csf or args.fem_stress_from_element) and args.fem3d is None:
         raise ValueError("--fem-stress-from-* requires --fem3d")
-    if args.fem3d is not None and not _transverse_perimeters_enabled(args):
-        raise ValueError("--transverse-x with --fem3d requires --transverse-perimeter "
-                         "or --transverse-perimeter-only; maps remain CUF-only")
+    if args.fem3d is not None and not (_transverse_perimeters_enabled(args) or shear_enabled):
+        raise ValueError("--transverse-x with --fem3d requires a perimeter or shear profile flag; maps remain CUF-only")
     if args.fem3d is not None and args.stress_mode in ("gauss", "both"):
         raise ValueError(
-            "FEM transverse perimeters require --stress-mode auto or boundary; "
+            "FEM transverse perimeters/shear profiles require --stress-mode auto or boundary; "
             "Gauss comparison is a separate longitudinal mode and cannot use the same perimeter coordinates"
         )
     fem = load_fem3d(args.fem3d) if args.fem3d is not None else None
@@ -3309,14 +3802,30 @@ def run_transverse_mode(args, checkpoints: list[Path], output_root: Path):
         source = "none"
     if source == "element" and (fem is None or fem.element_E is None):
         raise ValueError("--fem-stress-from-element requires FEM NPZ element_E, element_G and element_nu metadata")
+    if shear_enabled and fem is not None and source == "none":
+        raise ValueError("FEM shear profiles require stress material metadata or explicit --fem-stress-from-csf")
     if fem is not None:
-        print(f"[perimeter] FEM3D overlay enabled; stress material={source}", flush=True)
+        print(f"[transverse] FEM3D overlay enabled; stress material={source}", flush=True)
         if source == "none":
             print("[perimeter] FEM strain is available; FEM stress is unavailable without material metadata. "
                   "Use --fem-stress-from-csf only when the CSF law is the intended reference.", flush=True)
 
     x_tag = f"{args.transverse_x:.12g}".replace("-", "m").replace("+", "").replace(".", "p")
     for checkpoint in checkpoints:
+        if shear_enabled:
+            shear = _recover_shear_profiles(
+                checkpoint, args.csf_yaml, args.transverse_x,
+                getattr(args, "transverse_shear_profile_points", None) or 201,
+                y=getattr(args, "transverse_shear_profile_y", None) or 0.0,
+                fem=fem, fem_stress_source=source,
+            )
+            shear["length_unit"] = (getattr(args, "shear_length_unit", None) or "model units").strip()
+            shear["stress_unit"] = (getattr(args, "shear_stress_unit", None) or "model units").strip()
+            shear_dir = output_root / checkpoint_output_name(checkpoint) / f"transverse_x_{x_tag}" / "shear_profile"
+            _save_shear_profiles(shear, shear_dir, args.dpi, no_plots=args.no_plots,
+                                 figure_csv=not args.no_figure_csv)
+            if shear_only:
+                continue
         if perimeter_only:
             # Use the existing independent loader: no map recovery/export calls.
             perimeters = recover_transverse_perimeter_fields(
@@ -3399,9 +3908,9 @@ def build_parser():
     """Describe all supported workflows without loading any model for --help."""
     parser = argparse.ArgumentParser(
         description=(
-            "CSF-CUF field postprocessor v14.6.0\n"
-            "Evaluate existing CUF checkpoints; optionally compare native FEM3D H8 fields.\n"
-            "Choose longitudinal traces, fixed-x section maps, or polygon perimeters.\n"
+            "CSF-CUF field postprocessor v14.8.0\n"
+            "Evaluate existing CUF checkpoints; optionally compare native FEM3D H8/H20 fields.\n"
+            "Choose longitudinal traces, section maps, polygon perimeters or pointwise shear profiles.\n"
             "Geometry comes from CSF APIs at the requested x, never from direct YAML parsing."
         ),
         epilog="""WORKFLOW SELECTION
@@ -3416,6 +3925,18 @@ def build_parser():
     Perimeters ONLY: do not compute map grids/fields or write map NPZ/PNG files.
     Implies --transverse-perimeter; supplying both flags is allowed, and ONLY wins.
     --transverse-grid and --transverse-vector-grid are unused (including their bounds).
+  --transverse-x X --transverse-shear-profile:
+    Add signed pointwise tau_xz(X,Y,z) versus physical height to section maps.
+  --transverse-x X --transverse-shear-profile-only:
+    Produce ONE shear height diagram with section geometry; skip maps/perimeters.
+    Y is --transverse-shear-profile-y (default 0, through the centered web).
+    No averaging or quadrature; no stresses/curve segments in section voids.
+    Outputs: transverse_x_<X>/shear_profile/{sampled_shear_profiles.csv,
+    sampled_shear_profiles.npz,summary.json,tau_xz_height_profile.png}.
+    The figure CSV preserves domain/element identities and endpoint values.
+    --transverse-shear-profile-points controls the target height samples (201).
+    Optional --shear-length-unit / --shear-stress-unit are labels, not conversions.
+    Old averaged shear PNG/CSV files in this output leaf are removed on success.
   Add --transverse-inward-offset D to either perimeter workflow:
     Keep the original contour and add a separate inward contour and 12 PNGs per polygon.
   Add --fem3d FEM.npz to either perimeter workflow:
@@ -3433,7 +3954,10 @@ REQUIRED COMBINATIONS AND SCOPE
     coordinate, not x/L, and must be finite and inside the matching CSF/CUF domain.
   * --transverse-perimeter-points and --transverse-inward-offset require either
     --transverse-perimeter or --transverse-perimeter-only.
-  * With --transverse-x, FEM requires one of those perimeter flags. Maps stay CUF-only.
+  * With --transverse-x, FEM requires a perimeter or shear profile flag. Maps stay CUF-only.
+  * Shear profiles require --transverse-x; FEM stress material is required.
+    FEM overlays require rectangular straight/tapered slices; at a FEM x-face,
+    left/right traces remain separate. ONLY modes are mutually exclusive.
   * Transverse FEM accepts --stress-mode auto or boundary, NOT gauss or both.
     auto here never starts Gauss sampling, even if the FEM checkpoint has Gauss data.
     Without FEM, --stress-mode does not select transverse outputs.
@@ -3491,7 +4015,9 @@ OUTPUTS
   Perimeter data are saved before rendering. No map NPZ exists for a fresh ONLY run.
   No unit conversion or automatic stress scaling is performed. Check axes, units,
   loads, geometry and material regions before interpreting a CUF/FEM comparison.
-  Existing output files are NOT deleted: old maps remain if you reuse a directory.
+  Existing unrelated output files are retained: old maps remain if you reuse a directory.
+  The pointwise shear workflow replaces its own data and removes the named obsolete
+  averaged shear PNG/CSV files from that case's shear_profile directory.
   Use a fresh output root to isolate a run. Same checkpoint basenames can collide.
 
 COMPLETE EXAMPLES (replace illustrative paths, X and D with your model values)
@@ -3551,11 +4077,27 @@ For installed modules, replace 'python <script>.py' with
                          help="Native Gauss only: plot (default) selects actual near-vertex Gauss points inside each polygon at nearest available x planes; all compares every point (costly). Actual coordinates and offsets are exported; no extrapolation to vertices.")
     transverse_args = parser.add_argument_group("fixed-x section and CUF maps")
     transverse_args.add_argument("--transverse-x", type=float, default=None, metavar="X",
-                                help="Finite physical longitudinal x for a Y-Z section. Bypasses longitudinal/Gauss processing. By default computes maps; add --transverse-perimeter for maps+perimeters or --transverse-perimeter-only to skip maps entirely.")
+                                help="Finite physical longitudinal x for a Y-Z section. Bypasses longitudinal/Gauss processing. By default computes maps; add --transverse-perimeter for maps+perimeters or --transverse-perimeter-only to skip maps entirely; --transverse-shear-profile-only likewise skips maps.")
     transverse_args.add_argument("--transverse-grid", type=int, default=120, metavar="N",
                                 help="Approximate map cells across the largest section dimension; N >= 2, default: 120. Does not control perimeter sampling; unused with --transverse-perimeter-only.")
     transverse_args.add_argument("--transverse-vector-grid", type=int, default=60, metavar="N",
                                 help="Approximate shear arrows along the longest section dimension; N >= 1, default: 60. One global physical spacing. Unused with --transverse-perimeter-only.")
+    shear_args = parser.add_argument_group("pointwise shear height profile")
+    shear_args.add_argument("--transverse-shear-profile", action="store_true",
+                            help="Add pointwise tau_xz(X,Y,z) versus height at --transverse-x; optional FEM3D overlay. Replaces the old averaged shear plots.")
+    shear_args.add_argument("--transverse-shear-profile-only", action="store_true",
+                            help="Produce only the shear height diagram and its data. Skip all map/perimeter sampling.")
+    shear_args.add_argument("--transverse-shear-profile-y", type=float, default=None, metavar="Y",
+                            help="Fixed physical y of the longitudinal slice; default 0. Choose a y inside the web to obtain its height profile.")
+    shear_args.add_argument("--transverse-shear-profile-points", type=int, default=None, metavar="N",
+                            help="Target samples along height; default 201, N>=2. Material and FEM endpoints are included, so the actual count may exceed N.")
+    shear_args.add_argument("--shear-length-unit", default=None, metavar="UNIT",
+                            help="Axis label for model length units, e.g. mm. Does not convert coordinates.")
+    shear_args.add_argument("--shear-stress-unit", default=None, metavar="UNIT",
+                            help="Axis label for model stress units, e.g. MPa. Does not convert stresses.")
+    # Recognize the retired flag only to issue a precise migration error.
+    shear_args.add_argument("--transverse-shear-profile-gauss-order", type=int, default=None,
+                            help=argparse.SUPPRESS)
     perimeter_args = parser.add_argument_group("polygon perimeters and optional same-plot FEM3D")
     perimeter_args.add_argument("--transverse-perimeter", action="store_true",
                                help="With --transverse-x, retain maps and add 6 strain + 6 stress plots per material polygon along physical arc length. Optional --fem3d overlays those plots. Disabled by default.")
@@ -3613,7 +4155,8 @@ def checkpoint_output_name(path: Path) -> str:
 def main():
     args = build_parser().parse_args()
     _validate_transverse_perimeter_arguments(args)
-    print(f"[visualizer] v14.6.2 + H20 overlay + OpenSees native NPZ: {Path(__file__).resolve()}", flush=True)
+    _validate_transverse_shear_arguments(args)
+    print(f"[visualizer] v14.8.0 + H20 overlay + OpenSees native NPZ + pointwise shear height: {Path(__file__).resolve()}", flush=True)
     if args.max_vertices_per_plot < 1 or args.dpi < 1 or args.points < 2:
         raise ValueError("--points must be >=2 and --dpi / --max-vertices-per-plot >=1")
     if args.inward_offset is not None and (not math.isfinite(args.inward_offset) or args.inward_offset <= 0):
