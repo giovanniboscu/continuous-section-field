@@ -761,3 +761,9 @@ The central feature of this benchmark family is the distinction between the phys
 - [Prismatic constant-material scenario](I-Shape_prismatic_constant/README.md) — the starting configuration.
 - [Tapered variable-material scenario](I-Shape_tapered_variable/README.md) — the supplied final configuration corresponding to the model transformation in Section 7.
 - [OpenSees H8 implementation and CSF API documentation](fem3d_opensees/README_OpenSees_CSF_API.md).
+
+Carrera, E., and Petrolo, M. (2012). *Refined beam elements with only displacement variables and plate/shell capabilities*. Meccanica, 47, 537–556.
+
+- DOI: [10.1007/s11012-011-9466-5](https://doi.org/10.1007/s11012-011-9466-5)
+- [Open-access author manuscript](https://iris.polito.it/handle/11583/2429994)
+- [Erratum](https://doi.org/10.1007/s11012-012-9539-0) (Meccanica, 47, 1049, 2012; contents not assessed here).
