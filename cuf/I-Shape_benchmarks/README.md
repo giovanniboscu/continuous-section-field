@@ -47,15 +47,7 @@ There are two complementary paths, and they lead to the same Case B physical inp
 Both paths use `solution_eq1.cuf.npz` and OpenSees H8 with `--nx 80 --nu 6 --nv 6` (25,920 elements). Case A alone additionally runs the Table 9-derived L9/Maclaurin displacement-extrema check. Convergence of mesh, order and stress-recovery quadrature is a separate numerical assessment, not an outcome of repeating this workflow.
 
 ## 2. Starting point: the prismatic constant-material beam
-<p align="center">
-  <img src="img/i-section_l9.svg"
-       alt="I-section with nine quadrilateral L9 domains"
-       width="450">
-</p>
 
-<p align="center">
-  <em>Figure 1. I-section geometry and L9 transverse discretisation.</em>
-</p>
 ### 2.1 Geometry and material properties
 
 The initial member has a length of $L=1000$ mm and a constant I-shaped cross-section. The longitudinal coordinate is denoted by $x$, while $y$ and $z$ are the transverse coordinates used by the numerical solvers. The section is symmetric about both transverse axes.
