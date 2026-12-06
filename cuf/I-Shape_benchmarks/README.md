@@ -1,5 +1,3 @@
-# DRAFT
-
 # I-section benchmarks: from a prismatic beam to a tapered member with variable material
 
 ## 1. Purpose and scope
@@ -37,7 +35,16 @@ Repeat the same analyses and verification procedures
 
 The repository also includes the completed [I-Shape_tapered_variable](I-Shape_tapered_variable/) directory. It is the reference snapshot of the transformation demonstrated in Section 7, supplied so that the reader can reproduce the final configuration directly or compare it with a configuration created independently. In the tutorial narrative, however, the reader starts from [I-Shape_prismatic_constant](I-Shape_prismatic_constant/) and creates the second scenario.
 
-The complete executable procedure, from a clean clone and installation to the individual solver and postprocessing commands, is provided separately in **[execution_commands_with_resultants.txt](execution_commands_with_resultants.txt)**. This README explains the mechanical problem, the organisation of the software, the transformation of the model and the meaning of the verification procedures. The command file is the operational reference.
+This README is the **model-construction tutorial**: the reader starts from Case A, changes only the physical CSF file, and obtains Case B. The companion **Reproducibility - I-section benchmarks** guide is the **execution protocol**: it runs either supplied scenario with an identical `run_benchmark` function. The detailed commands and optional diagnostics are retained in [execution_commands_with_resultants.txt](execution_commands_with_resultants.txt). The reader should not confuse constructing a scenario with executing a scenario that has already been supplied.
+
+### How to use this tutorial with the reproducibility guide
+
+There are two complementary paths, and they lead to the same Case B physical input:
+
+1. **Model-construction demonstration (main narrative):** solve Case A, copy only its `models/`, `problems/` and `cases/` input directories, modify `CSF.sections.S1` in the copied `models/model_cuf.yaml`, and run the unchanged analysis workflow on the resulting local scenario. This demonstrates that **only one CSF file needs modification**.
+2. **Direct numerical reproduction:** run the two ready-made directories, `I-Shape_prismatic_constant` and `I-Shape_tapered_variable`, using the Reproducibility guide. No model file is modified in this route; it checks the supplied benchmark results.
+
+Both paths use `solution_eq1.cuf.npz` and OpenSees H8 with `--nx 80 --nu 6 --nv 6` (25,920 elements). Case A alone additionally runs the Table 9-derived L9/Maclaurin displacement-extrema check. Convergence of mesh, order and stress-recovery quadrature is a separate numerical assessment, not an outcome of repeating this workflow.
 
 ## 2. Starting point: the prismatic constant-material beam
 
@@ -222,7 +229,7 @@ The H8 model is a numerical reference, not an exact solution. Its mesh resolutio
 
 ### 5.1 Install the software and enter the benchmark family
 
-Follow Section 0 of **[execution_commands_with_resultants.txt](execution_commands_with_resultants.txt)** for Linux prerequisites, a shallow clone of the latest commit with the complete working tree, an isolated Python environment, dependency installation, and the shared adapter and command-interface checks. Do not use a sparse checkout: the package source and the benchmark data must be present. The shared FEM3D regression suite should pass before the structural analyses are started.
+Use Section 1 of **Reproducibility - I-section benchmarks** for the installation procedure (`git clone --depth 1`, Python virtual environment, editable package installation and H8 dependencies). The full prerequisite checks are in [execution_commands_with_resultants.txt](execution_commands_with_resultants.txt). Do not use a sparse checkout: the package source and the benchmark data must be present. The shared FEM3D regression suite should pass before the structural analyses are started.
 
 The H8 dependencies and implementation are also described in [the H8 implementation and API documentation](fem3d_opensees/README_OpenSees_CSF_API.md).
 
@@ -276,24 +283,24 @@ The two primary solution files are `output/cuf/solution_eq1.cuf.npz` and `output
 
 ### 5.3 Complete the baseline verification
 
-Run the remaining steps in Section 1 of the command file, individually and in order, from the prismatic scenario directory. The full sequence is summarised below; the exact command-line arguments and output paths are given in the linked file.
+Run the remaining steps of the common workflow in Section 2 of **Reproducibility - I-section benchmarks**, from the prismatic scenario directory. The workflow below lists its operations; the detailed arguments are in the companion guide and in the linked command file.
 
-| Command-file step | Operation | Purpose |
+| Workflow stage | Operation | Purpose |
 |---|---|---|
-| 1.3–1.4 | CSF-CUF solve and equilibration stability | Establish the beam solution and assess the selected checkpoint |
-| 1.5–1.6 | OpenSees H8 solve and equilibrium audit | Establish an independent numerical solution and inspect residuals |
-| 1.7 | Displacements at nodes and element centres | Compare both vector fields at common physical coordinates |
-| 1.8 | Longitudinal field profiles | Compare displacement, strain and stress along the member |
-| 1.9 | Transverse perimeter profiles and sectional maps | Examine the field distribution on the physical section |
-| 1.10 (optional) | Native Gauss stress comparison | Inspect stresses directly at the H8 integration points |
-| 1.11 | L9 versus Maclaurin $N=18$ | Compare normalised displacement extrema with the prismatic Table 9 reproduction |
-| 1.12 | CUF resultants versus statics | Check the integral equilibrium of the recovered CUF stress field |
-| 1.13 | FEM3D resultants versus statics | Check the independently integrated native H8 stress resultants |
-| 1.14 | CUF, FEM3D and statics | Compare all three evaluations at common sections |
+| 1 | CSF-CUF solve and equilibration stability | Establish the beam solution and assess the selected checkpoint |
+| 2 | OpenSees H8 solve and equilibrium audit | Establish an independent numerical solution and inspect residuals |
+| 3 | Displacements at nodes and element centres | Compare both vector fields at common physical coordinates |
+| 4 | Longitudinal field profiles | Compare displacement, strain and stress along the member |
+| 5 | Transverse perimeter profiles and sectional maps | Examine the field distribution on the physical section |
+| Optional | Native Gauss stress comparison | Inspect stresses directly at the H8 integration points |
+| Case A only | L9 versus Maclaurin $N=18$ | Compare normalised displacement extrema with the prismatic Table 9 reproduction |
+| 6 | CUF resultants versus statics | Check the integral equilibrium of the recovered CUF stress field |
+| 7 | FEM3D resultants versus statics | Check the independently integrated native H8 stress resultants |
+| 8 | CUF, FEM3D and statics | Compare all three evaluations at common sections |
 
 Section 6 explains the interpretation of these checks. Inspect the results before deriving the tapered member. In particular, keep the baseline inputs, numerical settings and checkpoints available for later comparison. The present workflow uses H8 checkpoints only. It does not rely on the former scenario-local validation adapters or the legacy H20 comparison workflow. H20-specific postprocessors must not be used with the H8 solution files.
 
-Return to the benchmark family root as described in step 1.15 of the command file:
+Return to the benchmark family root before deriving Case B:
 
 ```bash
 cd ..
@@ -378,7 +385,7 @@ The baseline has now been analysed with two independent numerical formulations a
 
 The second scenario has the same input directory structure as the first. Only the name of its root directory distinguishes the new physical configuration and keeps the results separate.
 
-The repository already includes [I-Shape_tapered_variable](I-Shape_tapered_variable/) as the completed reference scenario. In this tutorial, however, create the tapered member yourself from the prismatic inputs. Use the name `I-Shape_tapered_variable_local` so that the published reference is not overwritten.
+**This is the central demonstration of the tutorial.** The reader does not need a different CUF solver, a new OpenSees driver, or a new numerical case: starting from Case A, a **single CSF input file** is edited to create Case B. The repository already includes [I-Shape_tapered_variable](I-Shape_tapered_variable/) as the completed reference; create `I-Shape_tapered_variable_local` to demonstrate the transformation without overwriting it. The direct two-scenario execution in the Reproducibility guide is an alternative path for checking supplied results, not a substitute for this construction exercise.
 
 From `cuf/I-Shape_benchmarks/`, after completing the prismatic analysis and returning to the benchmark root, run:
 
@@ -662,7 +669,7 @@ Retaining the load description does not mean that the integrated force is artifi
 
 ### 7.4 Repeat the analysis with the same numerical procedure
 
-You are now inside the derived scenario, where all relative input and output paths have the same meaning as in the prismatic case. Follow Section 2 of [execution_commands_with_resultants.txt](execution_commands_with_resultants.txt), starting at step 2.2 because you have already entered the new directory. The first operations in that sequence are the same as for the prismatic case: prepare the output directories, solve and check both models.
+You are now inside the derived scenario, where all relative input and output paths have the same meaning as in the prismatic case. **Run exactly the same numerical and postprocessing commands as for Case A**, as documented in Section 2 of **Reproducibility - I-section benchmarks**. Because that guide's `run_benchmark` function accepts a directory name, it can also run the derived `I-Shape_tapered_variable_local` directory without modification. The first operations (shown below) prepare outputs and solve/check both models; continue with all the shared comparison stages afterwards.
 
 ```bash
 mkdir -p output/cuf output/fem3d_opensees diagnostics plot_results
@@ -681,7 +688,7 @@ python ../fem3d_opensees/check_opensees_residuals.py \
 
 Both solvers obtain the new geometry and material distribution through the shared CSF model and the existing problem adapter. No modification to either numerical implementation is required.
 
-After the commands above have completed successfully, continue with step 2.7 of the command file to reproduce the remaining comparisons. There is no need to run the solvers twice.
+Once both numerical checkpoints are available, execute stages 3–8 of the Reproducibility guide: compare displacements, plot longitudinal and transverse fields, and recover the CUF, FEM3D and combined sectional resultants. Alternatively, return to `cuf/I-Shape_benchmarks/` and use the same `run_benchmark I-Shape_tapered_variable_local` invocation defined in that guide **instead of** the manual solver commands above (do not run both routes, since that would solve twice).
 
 Because S0 is identical to the prismatic model, the same three initial profile points are now valid in both scenarios:
 
@@ -695,25 +702,25 @@ The longitudinal trajectories follow the actual physical mesh; the coordinates a
 
 Repeat the complete shared verification sequence:
 
-| Command-file step | Operation |
+| Workflow stage | Operation |
 |---|---|
-| 2.3–2.4 | CSF-CUF solve and equilibration stability |
-| 2.5–2.6 | OpenSees H8 solve and equilibrium audit |
-| 2.7 | Vector displacement comparison at nodes and element centres |
-| 2.8 | Longitudinal displacement, strain and stress profiles |
-| 2.9 | Transverse perimeter profiles and CUF sectional maps |
-| 2.10 (optional) | Native H8 Gauss stress comparison |
-| 2.11 | CUF resultants versus static equilibrium |
-| 2.12 | FEM3D resultants versus static equilibrium |
-| 2.13 | Combined CUF, FEM3D and static resultant comparison |
+| 1 | CSF-CUF solve and equilibration stability |
+| 2 | OpenSees H8 solve and equilibrium audit |
+| 3 | Vector displacement comparison at nodes and element centres |
+| 4 | Longitudinal displacement, strain and stress profiles |
+| 5 | Transverse perimeter profiles and CUF sectional maps |
+| Optional | Native H8 Gauss stress comparison |
+| 6 | CUF resultants versus static equilibrium |
+| 7 | FEM3D resultants versus static equilibrium |
+| 8 | Combined CUF, FEM3D and static resultant comparison |
 
 The auxiliary Maclaurin $N=18$ Table 9 comparison remains restricted to the prismatic case. Every other verification is repeated using the new physical model, with the same numerical and postprocessing settings. The corresponding plots and reports are written under the new scenario root.
 
 ### 7.5 Reproduce the final configuration directly (optional)
 
-The user-created scenario is the main tutorial route. For a direct reproduction of the final model, the repository also supplies [I-Shape_tapered_variable](I-Shape_tapered_variable/), containing the same input organisation and the completed S1 changes. From the benchmark family root, enter that directory instead of the user-created one and follow Section 2 of the command file. Use fresh output directories for the corrected geometry.
+The user-created scenario is the main tutorial route. For a direct reproduction of the final model without performing the tutorial edit, the repository also supplies [I-Shape_tapered_variable](I-Shape_tapered_variable/), containing the same input organisation and the completed S1 changes. From the benchmark family root, use the same function from the Reproducibility guide: `run_benchmark I-Shape_tapered_variable`. Compare the generated file `I-Shape_tapered_variable_local/models/model_cuf.yaml` to the supplied reference model with `diff -u` to check the single-file transformation. Use fresh output directories for the corrected geometry.
 
-The supplied directory is a convenience for reproducibility and for checking the independently edited YAML. It is not a separate solver or a prerequisite for the derivation.
+The supplied directory is a convenience for reproducing published results and checking the independently edited YAML. **The main lesson remains that Case B is obtained from Case A by editing `models/model_cuf.yaml` alone**; the numerical inputs, physical problem adapter, solver code and verification workflow are not rewritten.
 
 ## 8. Organisation and interpretation of the results
 
@@ -741,7 +748,7 @@ The corrected tapered geometry requires fresh CUF and H8 solutions and new postp
 
 ## 9. Reusing the infrastructure for another physical scenario
 
-The derivation in Section 7 illustrates how further compatible I-section scenarios can be created by copying the executable input tree into a new scenario root and retaining the shared tools. The geometry and material distribution are modified in `models/model_cuf.yaml`, supported load parameters in `problems/problem.yaml`, and the CUF discretisation in `cases/case.yaml`. The H8 mesh resolution is controlled independently through the driver command-line options.
+The one-file derivation in Section 7 illustrates how further compatible I-section scenarios can be created by copying the executable input tree into a new scenario root and retaining the shared tools. The geometry and material distribution are modified in `models/model_cuf.yaml`, supported load parameters in `problems/problem.yaml`, and the CUF discretisation in `cases/case.yaml`. The H8 mesh resolution is controlled independently through the driver command-line options.
 
 No change to the common numerical implementation is required for compatible changes of geometry and material. A new loading law, support contract or unsupported section topology may require an extension of the corresponding shared adapter or mesher. In particular, the current H8 driver is intended for conforming convex quadrilateral CSF domains with matching full-edge interfaces and supported physical problem contracts.
 
@@ -749,7 +756,8 @@ The central feature of this benchmark family is the distinction between the phys
 
 ## Further documentation
 
-- **[Complete installation, execution and verification commands](execution_commands_with_resultants.txt)** — the step-by-step operational procedure, including the initial clean clone and both numerical analyses.
+- **Reproducibility - I-section benchmarks** — the common two-scenario execution workflow (same `run_benchmark` function and identical analysis parameters).
+- **[Complete installation, execution and verification commands](execution_commands_with_resultants.txt)** — detailed and optional commands.
 - [Prismatic constant-material scenario](I-Shape_prismatic_constant/README.md) — the starting configuration.
 - [Tapered variable-material scenario](I-Shape_tapered_variable/README.md) — the supplied final configuration corresponding to the model transformation in Section 7.
 - [OpenSees H8 implementation and CSF API documentation](fem3d_opensees/README_OpenSees_CSF_API.md).
