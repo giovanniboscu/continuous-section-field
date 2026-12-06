@@ -1,4 +1,4 @@
-# Version: CSF-CUF isolated longitudinal basis API v1 - 2026-09-21
+# Version: CSF-CUF isolated longitudinal basis API v2 - 2026-12-01
 """Runtime contracts for longitudinal approximation bases.
 
 The longitudinal finite-element machinery depends on this API only.  Concrete
@@ -76,6 +76,17 @@ class LongitudinalBasis(ABC):
         Row ``a`` contains the coefficients of local basis function ``a`` in
         ascending powers of ``xi``.  ``None`` explicitly means that this basis
         does not provide a polynomial checkpoint representation.
+        """
+        return None
+
+
+    def harmonic_coefficients(self) -> tuple[np.ndarray, np.ndarray] | None:
+        """Export exact local harmonic shapes, or None if unsupported.
+
+        Return (omega, C), with positive increasing angular frequencies omega
+        in t=(xi+1)/2. Row a of C contains [constant, cos(omega*t),
+        sin(omega*t)] coefficients, in that order. C has shape
+        (size, 1+2*len(omega)). No concrete plugin is needed by the reader.
         """
         return None
 

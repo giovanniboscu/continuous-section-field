@@ -272,9 +272,9 @@ is not by itself a general proof of exact integration.
 ## Present limitations
 
 - `correctionMITC` / Barlow polynomial tying is unsupported for this basis.
-- The polynomial-only, self-contained `.cuf.npz` compiled displacement
-  checkpoint is skipped; standard in-memory displacement/stress recovery
-  still works normally.
+- Self-contained `.cuf.npz` checkpoints support exact harmonic longitudinal
+  shapes (format v6) with supported transverse representations. Legacy
+  polynomial-only readers cannot evaluate these harmonic checkpoints.
 - For multiple elements, the trigonometric functions are defined locally on
   each element, not globally over the whole beam.
 
