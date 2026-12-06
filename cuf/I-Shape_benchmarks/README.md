@@ -756,7 +756,7 @@ The central feature of this benchmark family is the distinction between the phys
 
 ## Further documentation
 
-- **Reproducibility - I-section benchmarks** — the common two-scenario execution workflow (same `run_benchmark` function and identical analysis parameters).
+- **[Reproducibility - I-section benchmarks](reproducibility.md)** — the common two-scenario execution workflow (same `run_benchmark` function and identical analysis parameters).
 - **[Complete installation, execution and verification commands](execution_commands_with_resultants.txt)** — detailed and optional commands.
 - [Prismatic constant-material scenario](I-Shape_prismatic_constant/README.md) — the starting configuration.
 - [Tapered variable-material scenario](I-Shape_tapered_variable/README.md) — the supplied final configuration corresponding to the model transformation in Section 7.
