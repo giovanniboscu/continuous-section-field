@@ -277,6 +277,45 @@ class CSFCUFSolution:
 
         return evaluate_section
 
+    def section_gradient_evaluator(self, x: float, *, domain_index: int | None = None):
+        """Return a fixed-x callable with the physical transverse gradient (3,2).
+
+        No differentiation by finite differences is performed. When compiled
+        domain-wise derivatives are ambiguous, the caller must select a side;
+        generic post-processors may continue using numerical gradients.
+        """
+        x = float(x)
+        if self._compiled_displacement is not None:
+            return self._compiled_displacement.section_gradient_evaluator(
+                x, domain_index=domain_index
+            )
+        if domain_index is not None:
+            raise ValueError("domain_index requires a domain-wise compiled field")
+        amplitudes = self._generalized_amplitudes_at_x(x)
+        amplitudes.setflags(write=False)
+        basis = self._basis
+        size = int(basis.size)
+
+        def gradient(y: float, z: float) -> np.ndarray:
+            y, z = float(y), float(z)
+            if not np.isfinite(y) or not np.isfinite(z):
+                raise ValueError("y and z must be finite")
+            dy = np.fromiter(
+                (basis.derivative(tau, "y", y, z, x=x)
+                 for tau in range(1, size + 1)),
+                dtype=float, count=size,
+            )
+            dz = np.fromiter(
+                (basis.derivative(tau, "z", y, z, x=x)
+                 for tau in range(1, size + 1)),
+                dtype=float, count=size,
+            )
+            result = np.column_stack((dy @ amplitudes, dz @ amplitudes))
+            if result.shape != (3, 2) or not np.all(np.isfinite(result)):
+                raise RuntimeError("invalid fixed-x displacement gradient")
+            return result
+        return gradient
+
     def __call__(
         self,
         x: float,

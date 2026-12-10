@@ -1,4 +1,10 @@
-# Version: CSF-CUF Lagrange L9 transverse expansion v7.1 - 2026-10-25
+# Version: CSF-CUF Lagrange L9 transverse expansion v7.2 - 2026-12-07
+# Local change v7.2:
+# - Rewrite Q4 geometry as A + B*alpha + C*beta + D*alpha*beta.
+# - Cache immutable coefficient sets for CSF snapshots.
+# - Retain the general Newton algorithm, tolerances and geometric checks.
+# - Use the same polynomial for affine corner velocities.
+# - Preserve the L9 basis, topology, YAML, and checkpoint formats.
 # Base Revision-ID: f80c0937-274a-4835-b468-f3a4da1d1bf3
 # Local change v7.1:
 # - Precompute independent affine velocities for every quadrilateral corner.
@@ -188,6 +194,10 @@ class LagrangeL9Basis(CUFBasis):
         # Cache the independent affine velocities of all four CSF vertices
         # in each quadrilateral. These velocities are constant along x.
         self._corner_velocities = self._precompute_corner_velocities()
+        self._velocity_coefficients = tuple(
+            self._bilinear_coefficients(tuple(tuple(v) for v in velocities))
+            for velocities in self._corner_velocities
+        )
 
         # The legacy polynomial checkpoint uses coefficients independent of x.
         # It must not be exported for a moving section.
@@ -473,8 +483,9 @@ class LagrangeL9Basis(CUFBasis):
         gz[local_to_global] = physical[1, :]
 
         if not self._constant_geometry:
-            corner_shapes, _, _ = self._corner_shape_data(alpha, beta)
-            velocity = corner_shapes @ self._corner_velocities[domain_id - 1]
+            velocity = np.asarray(self._evaluate_bilinear(
+                self._velocity_coefficients[domain_id - 1], alpha, beta
+            ), dtype=float)
             natural_dx = -np.linalg.solve(jacobian, velocity)
             gx[local_to_global] = natural_gradients @ natural_dx
         return gx, gy, gz
@@ -874,8 +885,8 @@ class LagrangeL9Basis(CUFBasis):
     ):
         """Return four bilinear geometry functions and natural derivatives.
 
-        The same corner functions map the reference square to physical (y, z)
-        and interpolate the four precomputed corner velocities within a domain.
+        Retained as the explicit Q4 reference formula. Runtime mapping uses
+        its algebraically equivalent bilinear power representation.
         """
         a = float(alpha)
         b = float(beta)
@@ -912,6 +923,62 @@ class LagrangeL9Basis(CUFBasis):
 
         return N, dN_da, dN_db
 
+    @staticmethod
+    @lru_cache(maxsize=512)
+    def _bilinear_coefficients(points):
+        """Immutable coefficients of the Q4 map (or of corner velocities).
+
+        Use edge differences for B, C and D to reduce cancellation under
+        translation. No geometry classification or additional constraint.
+        """
+        p1, p2, p3, p4 = points
+        coefficients = []
+        for v1, v2, v3, v4 in zip(p1, p2, p3, p4):
+            # Opposite oriented edge increments, scaled before subtraction.
+            e12 = 0.25 * v2 - 0.25 * v1
+            e43 = 0.25 * v3 - 0.25 * v4
+            e14 = 0.25 * v4 - 0.25 * v1
+            e23 = 0.25 * v3 - 0.25 * v2
+            coefficients.append((
+                0.25 * v1 + 0.25 * v2 + 0.25 * v3 + 0.25 * v4,
+                e12 + e43,
+                e14 + e23,
+                e43 - e12,
+            ))
+        return tuple(coefficients)
+
+    @classmethod
+    def _geometry_coefficients(cls, vertices):
+        if len(vertices) != 4:
+            raise ValueError(
+                "L9 isoparametric mapping requires four vertices"
+            )
+        # CSF snapshots already contain immutable tuples; retain support for
+        # array-like inputs to the existing private mapping helpers.
+        if not isinstance(vertices, tuple) or not all(
+            isinstance(v, tuple) for v in vertices
+        ):
+            vertices = tuple(tuple(float(v) for v in p) for p in vertices)
+        return cls._bilinear_coefficients(vertices)
+
+    @staticmethod
+    def _evaluate_bilinear(coefficients, alpha, beta):
+        a, b = float(alpha), float(beta)
+        y, z = coefficients
+        return (
+            float(y[0] + y[1] * a + (y[2] + y[3] * a) * b),
+            float(z[0] + z[1] * a + (z[2] + z[3] * a) * b),
+        )
+
+    @staticmethod
+    def _bilinear_jacobian(coefficients, alpha, beta):
+        a, b = float(alpha), float(beta)
+        y, z = coefficients
+        return np.asarray((
+            (y[1] + y[3] * b, y[2] + y[3] * a),
+            (z[1] + z[3] * b, z[2] + z[3] * a),
+        ), dtype=float)
+
     @classmethod
     def _map_reference_to_physical(
         cls,
@@ -919,15 +986,9 @@ class LagrangeL9Basis(CUFBasis):
         alpha: float,
         beta: float,
     ) -> tuple[float, float]:
-        if len(vertices) != 4:
-            raise ValueError(
-                "L9 isoparametric mapping requires four vertices"
-            )
-
-        coords = np.asarray(vertices, dtype=float)
-        N, _, _ = cls._corner_shape_data(alpha, beta)
-        physical = N @ coords
-        return float(physical[0]), float(physical[1])
+        return cls._evaluate_bilinear(
+            cls._geometry_coefficients(vertices), alpha, beta
+        )
 
     @classmethod
     def _mapping_jacobian(
@@ -936,21 +997,8 @@ class LagrangeL9Basis(CUFBasis):
         alpha: float,
         beta: float,
     ) -> np.ndarray:
-        coords = np.asarray(vertices, dtype=float)
-        _, dN_da, dN_db = cls._corner_shape_data(alpha, beta)
-
-        return np.asarray(
-            (
-                (
-                    float(dN_da @ coords[:, 0]),
-                    float(dN_db @ coords[:, 0]),
-                ),
-                (
-                    float(dN_da @ coords[:, 1]),
-                    float(dN_db @ coords[:, 1]),
-                ),
-            ),
-            dtype=float,
+        return cls._bilinear_jacobian(
+            cls._geometry_coefficients(vertices), alpha, beta
         )
 
     def _inverse_isoparametric_map(
@@ -961,6 +1009,7 @@ class LagrangeL9Basis(CUFBasis):
     ) -> tuple[float, float]:
         """Invert the bilinear quadrilateral map by Newton iteration."""
         target = np.asarray((float(y), float(z)), dtype=float)
+        coefficients = self._geometry_coefficients(vertices)
 
         # For the current rectangles/parallelograms the center is an excellent
         # initial guess. It also provides a stable start for a general convex
@@ -980,10 +1029,8 @@ class LagrangeL9Basis(CUFBasis):
 
         for _ in range(20):
             mapped = np.asarray(
-                self._map_reference_to_physical(
-                    vertices,
-                    natural[0],
-                    natural[1],
+                self._evaluate_bilinear(
+                    coefficients, natural[0], natural[1]
                 ),
                 dtype=float,
             )
@@ -992,10 +1039,8 @@ class LagrangeL9Basis(CUFBasis):
             if float(np.linalg.norm(residual, ord=np.inf)) <= tolerance:
                 return float(natural[0]), float(natural[1])
 
-            jacobian = self._mapping_jacobian(
-                vertices,
-                natural[0],
-                natural[1],
+            jacobian = self._bilinear_jacobian(
+                coefficients, natural[0], natural[1]
             )
 
             det = float(np.linalg.det(jacobian))
@@ -1014,10 +1059,8 @@ class LagrangeL9Basis(CUFBasis):
                 )
 
         mapped = np.asarray(
-            self._map_reference_to_physical(
-                vertices,
-                natural[0],
-                natural[1],
+            self._evaluate_bilinear(
+                coefficients, natural[0], natural[1]
             ),
             dtype=float,
         )
