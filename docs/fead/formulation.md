@@ -4,17 +4,20 @@
 
 *A variational derivation with explicit fundamental nuclear operators*
 
-## Guiding concept and mathematical contribution
+### Theoretical foundation and scope of the CSF-CUF extension
 
-The purpose of the formulation is to introduce a **continuous physical field of geometry and material properties as a primary mathematical object** in the Carrera Unified Formulation (CUF). The Continuous Section Field (CSF) describes the member independently of the CUF expansion, the longitudinal approximation and the solution method. The contribution is the **direct coupling of this prescribed physical field to CUF sectional integrals, variational equations and fundamental nuclear operators**.
+The present formulation builds upon the Carrera Unified Formulation (CUF), particularly the hierarchical beam kinematics, variational construction of the fundamental nucleus, and sectional integration of spatially varying constitutive properties presented by Giunta, Belouettar, and Carrera (2010).
 
-The physical description supplies sectional domains, boundaries and constitutive properties at every longitudinal station. The CUF approximation independently supplies the displacement functions used to test and approximate the solution. Section 5 defines the sectional integrals in which these inputs are combined; Section 6 derives the resulting longitudinal equilibrium operator. The notation for each mathematical object is defined before its use.
+The Continuous Section Field (CSF) extends this framework by treating the prescribed sectional geometry and constitutive properties as a unified physical description, independently of the selected CUF expansion and longitudinal solution method.
 
-The geometry determines the **region of integration**, the constitutive field determines the **material weighting**, and the chosen CUF expansion determines the **test and trial factors**. Consequently, replacing an admissible physical geometry or constitutive field changes the values of the sectional integrals without requiring a different rule for constructing the governing operator.
+Compared with the prismatic, transversely graded formulation considered in the cited work, the present development admits longitudinally evolving sectional domains, spatially dependent constitutive matrices, and, where required by the selected kinematic approximation, longitudinal derivatives of sectional basis functions.
 
-A sectional basis may also have a physical longitudinal dependence $F_\tau(x,y,z)$; in that case $F_{\tau,x}$ must enter the strain field. This is a **kinematic generalization**, distinct from the defining CSF coupling. A varying sectional geometry does not imply $F_{\tau,x}\ne0$ independently of the selected basis: when the CUF basis follows the evolving physical section, geometric evolution can induce nonzero longitudinal derivatives through its sectional mapping. A variable material field alone does not impose such a derivative.
+These dependencies lead to longitudinally varying sectional coefficients and their corresponding variable-coefficient fundamental nuclear operators, derived consistently from the principle of virtual work.
 
-The development assumes small-strain linear elasticity and leaves the longitudinal solution technique unspecified. It first derives the general sectional operator and then displays the nine explicit nuclear blocks for the stated constitutive class.
+The contribution is therefore identified as a systematic formulation and coupling of the prescribed continuous geometry-material field within CUF, rather than as a new displacement theory or a replacement of the established CUF variational framework.
+
+No claim of absolute novelty with respect to other existing CUF formulations for non-prismatic or spatially heterogeneous members is made without a separate literature assessment.
+
 
 ---
 
@@ -620,3 +623,10 @@ The components $\sigma_{xx}^k$, $\sigma_{xy}^k$ and so forth refer to the tensor
 The divergence depends on the variation of $\mathbf C^k$, on derivatives of the sectional functions and on the solved amplitudes and their longitudinal derivatives. Within a sub-domain, the strong residual is $\mathbf r^k+\mathbf b^k$, where $\mathbf b^k$ is the body-force density from Section 7. The residual vanishes for exact local equilibrium; across an interface, continuity of the appropriate traction is an additional requirement.
 
 The CUF equations of Section 8 enforce equilibrium in a projected variational sense and do not by themselves imply $\mathbf r^k+\mathbf b^k=\mathbf 0$ pointwise. The residual is therefore an independent a posteriori check, evaluated after reconstruction and not inferred from the one-dimensional equations.
+
+
+## References
+
+[1] Carrera, E. (2003). **Theories and finite elements for multilayered plates and shells: A unified compact formulation with numerical assessment and benchmarking.** *Archives of Computational Methods in Engineering*, 10(3), 215–296. https://doi.org/10.1007/BF02736224
+
+[2] Giunta, G., Belouettar, S., & Carrera, E. (2010). **Analysis of FGM beams by means of classical and advanced theories.** *Mechanics of Advanced Materials and Structures*, 17(8), 622–635. https://doi.org/10.1080/15376494.2010.518930
