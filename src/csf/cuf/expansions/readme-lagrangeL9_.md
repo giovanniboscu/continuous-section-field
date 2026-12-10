@@ -1,8 +1,11 @@
 # Custom polygon-based Lagrange L9 transverse expansion
 
 **Source:** [`lagrangeL9_v4.py`](lagrangeL9_v4.py)  
-**Example case:** [`../cases/c_section_table_9_13_lagrangeL9_E10.yaml`](../cases/c_section_table_9_13_lagrangeL9_E10.yaml)  
+**Example case:** [`../cases/c_section_table_9_13_lagrangeL9_E10.yaml`](https://github.com/giovanniboscu/continuous-section-field/blob/main/cuf/I-Shape_L/cases/taper/carrera_i_shaped_taper80_lagrangeL9_v4_E10_web3.yaml)  
 **Documentation revision:** 25 October 2026 — v7.1 analytic longitudinal geometric derivative (the plugin filename is unchanged)
+
+
+https://github.com/giovanniboscu/continuous-section-field/blob/main/cuf/I-Shape_L/cases/taper/carrera_i_shaped_taper80_lagrangeL9_v4_E10_web3.yaml
 
 ## 1. Purpose and architectural idea
 
