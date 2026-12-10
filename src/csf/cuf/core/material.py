@@ -595,9 +595,25 @@ class MaterialConstitutive(ConstitutiveProvider):
         # E and G define the complete isotropic constitutive matrix.
         # The presence of nu identifies the CSF material as using
         # Poisson coupling.
+
+
         denominator = 3.0 * G - E
+        scale = max(abs(E), abs(G))
+        tolerance = np.finfo(float).eps * scale
+
+        if not np.isfinite(denominator) or denominator <= tolerance:
+            raise ValueError(
+                "invalid isotropic E-G constitutive closure: "
+                "3*G - E must be positive and numerically separated from zero; "
+                f"got E={E}, G={G}, 3*G-E={denominator}"
+            )
+
         lam = G * (E - 2.0 * G) / denominator
         normal = lam + 2.0 * G
+                
+
+
+        
 
         C = np.zeros((6, 6), dtype=float)
 
@@ -615,42 +631,30 @@ class MaterialConstitutive(ConstitutiveProvider):
 
         return C
 
+            
     @staticmethod
     def _validate_fields(
         E: float,
         G: float,
     ) -> None:
+        """Validate carriers shared by both constitutive branches."""
+
         if not np.isfinite(E):
-            raise ValueError(
-                "E must be finite"
-            )
+            raise ValueError("E must be finite")
+
         if not np.isfinite(G):
-            raise ValueError(
-                "G must be finite"
-            )
+            raise ValueError("G must be finite")
+
+        # Void material.
         if E == 0.0 and G == 0.0:
             return
+
         if E <= 0.0:
             raise ValueError(
                 f"E must be positive for material or zero for void, got {E}"
             )
+
         if G <= 0.0:
             raise ValueError(
                 f"G must be positive for material or zero for void, got {G}"
-            )
-
-        denominator = 3.0 * G - E
-        scale = max(
-            1.0,
-            abs(E),
-            abs(G),
-        )
-        tolerance = (
-            np.finfo(float).eps
-            * scale
-        )
-
-        if abs(denominator) <= tolerance:
-            raise ValueError(
-                "invalid E-G constitutive closure: 3*G - E is zero"
-            )
+            )            

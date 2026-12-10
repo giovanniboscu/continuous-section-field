@@ -396,28 +396,68 @@ class CUFElementMatrixBuilder:
         Batched quadrature for all 9 component blocks of one (tau,s) pair.
         """
 
-        definitions = {}
-        unique_signatures = []
-        signature_indices = {}
-        for test_component in range(3):
-            for trial_component in range(3):
-                block_definitions = self.nucleus.K_block_structure(
-                    tau=tau,
-                    s=s,
-                    test_component=test_component,
-                    trial_component=trial_component,
-                )
+        # OPT-KT1: keep the original first-call traversal and order.
+        # The template depends on CUF kinematics, not on tau/s or x.
+        kinematic_template = getattr(self, "_cached_kinematic_template", None)
+        definitions = None
+        if kinematic_template is None:
+            definitions = {}
+            unique_signatures = []
+            signature_indices = {}
+            for test_component in range(3):
+                for trial_component in range(3):
+                    block_definitions = self.nucleus.K_block_structure(
+                        tau=tau,
+                        s=s,
+                        test_component=test_component,
+                        trial_component=trial_component,
+                    )
+                    definitions[(test_component, trial_component)] = block_definitions
+                    for definition in block_definitions:
+                        signature = definition.signature
+                        if signature not in signature_indices:
+                            signature_indices[signature] = len(unique_signatures)
+                            unique_signatures.append(signature)
 
-                definitions[
-                    (test_component, trial_component)
-                ] = block_definitions
+            families_template = tuple(
+                (sig.test_derivative, sig.trial_derivative, sig.m, sig.n)
+                for sig in unique_signatures
+            )
+            blocks_template = []
+            for block_key, block_definitions in definitions.items():
+                terms = []
                 for definition in block_definitions:
                     signature = definition.signature
+                    if self.correctionMITC:
+                        product_key = (
+                            signature.m in (5, 6),
+                            signature.n in (5, 6),
+                            definition.test_x_order,
+                            definition.trial_x_order,
+                        )
+                    else:
+                        product_key = (
+                            definition.test_x_order,
+                            definition.trial_x_order,
+                        )
+                    terms.append((signature_indices[signature], product_key))
+                blocks_template.append((block_key, tuple(terms)))
+            kinematic_template = (families_template, tuple(blocks_template))
+            self._cached_kinematic_template = kinematic_template
 
-                    if signature not in signature_indices:
-                        signature_indices[signature] = len(unique_signatures)
-                        unique_signatures.append(signature)
-
+        families_template, blocks_template = kinematic_template
+        # Rebuild only pair-specific tau/s signatures; retain ordering.
+        signatures_batch = tuple(
+            JSignature(
+                tau=tau,
+                test_derivative=test_derivative,
+                s=s,
+                trial_derivative=trial_derivative,
+                m=m,
+                n=n,
+            )
+            for test_derivative, trial_derivative, m, n in families_template
+        )
         size = element.local_size
 
         matrices = {
@@ -428,35 +468,15 @@ class CUFElementMatrixBuilder:
         sectional = self.nucleus.sectional_coefficients
         longitudinal_data = self._longitudinal_product_data(element)
 
-        # Reuse the same immutable signature tuple at all Gauss positions.
-        signatures_batch = tuple(unique_signatures)
         pair_batch = getattr(sectional, "J_pair_batch", None)
         if callable(pair_batch):
-            families = tuple((sig.test_derivative, sig.trial_derivative,
-                              sig.m, sig.n) for sig in signatures_batch)
-        # OPT-03A: resolve signature and product keys once per ordered pair.
-        # Keep the original block/term order, including repeated signatures.
-        # No numerical values or pair-dependent definitions are cached here.
-        compiled_blocks = []
-        for block_key, block_definitions in definitions.items():
-            terms = []
-            for definition in block_definitions:
-                signature = definition.signature
-                if self.correctionMITC:
-                    product_key = (
-                        signature.m in (5, 6),
-                        signature.n in (5, 6),
-                        definition.test_x_order,
-                        definition.trial_x_order,
-                    )
-                else:
-                    product_key = (
-                        definition.test_x_order,
-                        definition.trial_x_order,
-                    )
-                terms.append((signature_indices[signature], product_key))
-            compiled_blocks.append((matrices[block_key], tuple(terms)))
-
+            families = families_template
+        # Each pair owns its nine mutable accumulation matrices; only its
+        # immutable block-term indices are shared with other pairs.
+        compiled_blocks = [
+            (matrices[block_key], terms)
+            for block_key, terms in blocks_template
+        ]
         for x, shape_products, scale in longitudinal_data:
             if callable(pair_batch):
                 values = pair_batch(x=x, tau=tau, s=s, families=families,
@@ -476,6 +496,13 @@ class CUFElementMatrixBuilder:
                     matrix += (scale * coefficient * shape_products[product_key])
 
         if self.correctionMITC and self.verifyMITCAssembly and element.index not in self._verified_mitc_elements:
+            if definitions is None:
+                definitions = {
+                    (i, j): self.nucleus.K_block_structure(
+                        tau=tau, s=s, test_component=i, trial_component=j
+                    )
+                    for i in range(3) for j in range(3)
+                }
             self._verify_mitc_pair_assembly(element, tau, s, definitions, matrices)
             self._verified_mitc_elements.add(element.index)
 

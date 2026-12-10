@@ -1645,6 +1645,83 @@ class CompiledDisplacementField:
 
         return evaluate
 
+    def section_gradient_evaluator(self, x: float, *, domain_index: int | None = None):
+        """Return fixed-x physical gradients (3, 2): rows ux,uy,uz; columns y,z.
+
+        Domain-wise v4/v5 derivatives can have distinct traces on shared edges.
+        An explicit domain_index is therefore required for those representations;
+        callers without a defined side can retain finite-difference optimization.
+        """
+        x = float(x)
+        self._element_index(x)
+        domain_wise = (
+            self._solved_nodal_domain_natural_coefficients is not None
+            or self._solved_nodal_domain_power_coefficients is not None
+        )
+        if domain_wise:
+            if domain_index is None:
+                raise NotImplementedError(
+                    "domain-wise gradients require an explicit one-sided domain_index"
+                )
+            def gradient(y: float, z: float) -> np.ndarray:
+                return self.displacement_gradient(
+                    x, float(y), float(z), domain_index=domain_index
+                )[:, 1:3].copy()
+            return gradient
+        if domain_index is not None:
+            raise ValueError("domain_index requires a domain-wise compiled field")
+
+        # Like section_evaluator, contract the longitudinal FE representation once.
+        index = self._element_index(x)
+        start = float(self._element_x_starts[index])
+        end = float(self._element_x_ends[index])
+        xi = 2.0 * (x - start) / (end - start) - 1.0
+        shape_values, _ = self._longitudinal_values_and_derivatives(xi)
+        amplitudes = np.tensordot(
+            shape_values, self._element_coefficients[index], axes=(0, 0)
+        )
+        if self._transverse_power_coefficients is not None:
+            transverse_at_x = self._transverse_power_coefficients
+        elif self._transverse_segment_power_coefficients is not None:
+            boundaries = self._transverse_segment_boundaries
+            segment_index = int(np.searchsorted(boundaries[1:-1], x, side="right"))
+            transverse_at_x = self._transverse_segment_power_coefficients[segment_index]
+        else:
+            x_powers = np.power(
+                x, np.arange(self._transverse_x_power_coefficients.shape[1])
+            )
+            transverse_at_x = np.tensordot(
+                self._transverse_x_power_coefficients, x_powers, axes=(1, 0)
+            )
+        coefficient = np.asarray(
+            np.tensordot(transverse_at_x, amplitudes, axes=(0, 0)), dtype=float
+        )
+        ny, nz = coefficient.shape[:2]
+        dy = np.zeros_like(coefficient)
+        dz = np.zeros_like(coefficient)
+        if ny > 1:
+            dy[:-1] = coefficient[1:] * np.arange(1, ny)[:, None, None]
+        if nz > 1:
+            dz[:, :-1] = coefficient[:, 1:] * np.arange(1, nz)[None, :, None]
+        dy = dy.reshape(-1, 3)
+        dz = dz.reshape(-1, 3)
+        dy.setflags(write=False)
+        dz.setflags(write=False)
+
+        def gradient(y: float, z: float) -> np.ndarray:
+            y = float(y)
+            z = float(z)
+            if not np.isfinite(y) or not np.isfinite(z):
+                raise ValueError("y and z must be finite")
+            monomials = np.multiply.outer(
+                np.power(y, np.arange(ny)), np.power(z, np.arange(nz))
+            ).reshape(-1)
+            result = np.column_stack((monomials @ dy, monomials @ dz))
+            if result.shape != (3, 2) or not np.all(np.isfinite(result)):
+                raise RuntimeError("invalid fixed-x displacement gradient")
+            return result
+        return gradient
+
     def __call__(self, x: float, y: float, z: float) -> np.ndarray:
         return self.section_evaluator(float(x))(float(y), float(z))
 

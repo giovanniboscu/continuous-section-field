@@ -156,12 +156,7 @@ class CSFCUFModelBridge:
         return state
 
 
-    def _nu_field(self, x, domain_id, y, z):
-        return self.domain_state(
-            float(x),
-            int(domain_id),
-        ).poisson
-        
+
     def _nu_field(self, x, domain_id, y, z):
         return self.domain_state(
             float(x),
