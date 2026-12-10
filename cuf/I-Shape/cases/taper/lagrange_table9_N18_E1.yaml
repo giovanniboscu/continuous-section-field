@@ -15,7 +15,7 @@ cuf:
   basis: scaled_lagrange
 
   # Order of the transverse expansion.
-  order: 16
+  order: 18
 
 longitudinal:
   # Approximation used along the beam axis.
@@ -28,7 +28,7 @@ longitudinal:
   basis: lagrange
 
   # Polynomial order of the longitudinal shape functions.
-  order: 12
+  order: 6
 
 section_integration:
   # Numerical integration method used over the physical cross-section.
