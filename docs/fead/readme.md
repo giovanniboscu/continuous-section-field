@@ -1,6 +1,6 @@
 # DRAFT
 
-# Continuous Section Field Coupling with the Carrera Unified Formulation: Mathematical Framework and Reproducible Open-Source Implementation
+# Continuous section fields for variable-section beam analysis: A modular coupling with the Carrera Unified Formulation
 
 # Abstract
 
