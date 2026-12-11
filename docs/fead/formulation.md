@@ -630,3 +630,6 @@ The CUF equations of Section 8 enforce equilibrium in a projected variational se
 [1] Carrera, E. (2003). **Theories and finite elements for multilayered plates and shells: A unified compact formulation with numerical assessment and benchmarking.** *Archives of Computational Methods in Engineering*, 10(3), 215–296. https://doi.org/10.1007/BF02736224
 
 [2] Giunta, G., Belouettar, S., & Carrera, E. (2010). **Analysis of FGM beams by means of classical and advanced theories.** *Mechanics of Advanced Materials and Structures*, 17(8), 622–635. https://doi.org/10.1080/15376494.2010.518930
+
+[3] Carrera, E., & Giunta, G. (2010). **Refined beam theories based on a unified formulation.** *International Journal of Applied Mechanics*, 2(1), 117–143. https://doi.org/10.1142/S1758825110000500
+
