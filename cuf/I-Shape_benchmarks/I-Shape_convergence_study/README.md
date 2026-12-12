@@ -11,18 +11,21 @@ Both branches obtain the physical geometry, material field, loads, and boundary 
 
 **CSF–CUF - longitudinal h/p sensitivity.** The 15-domain L9 cross-sectional discretization is held fixed. The number of longitudinal finite elements (`e`, or *h* refinement) and their Lagrange polynomial order (`p`, or *p* refinement) are varied. For two solutions sampled at the same physical locations, the relative change is
 
-\[
-\delta_{L2}(\%) = 100\,\frac{\|\mathbf u_{\mathrm{refined}}-\mathbf u_{\mathrm{base}}\|_2}{\|\mathbf u_{\mathrm{refined}}\|_2}.
-\]
+```math
+\delta_{L2}(\%) =
+100\,\frac{\|\mathbf{u}_{\mathrm{refined}}-\mathbf{u}_{\mathrm{base}}\|_2}
+{\|\mathbf{u}_{\mathrm{refined}}\|_2}
+```
 
 The acceptance threshold is **0.1%**. The tapered study compares **36 displacement components** (3 longitudinal stations, 4 section points, 3 displacement components); the prismatic study compares **60 components** (5 stations, 4 points, 3 components). The comparisons use the `response_eq5.txt` outputs of the fifth KKT equilibration variant. **Equilibration is a numerical-solution diagnostic, not mesh refinement.** The prismatic study tests separate *h* and *p* refinements; the tapered campaign additionally includes coarser and joint-refinement checks.
 
 **FEM3D - H8 mesh sensitivity.** The physical CSF model is unchanged while `nx` (longitudinal subdivisions) or `nu`, `nv` (transverse subdivisions per CSF domain) are refined. The monitored observable is the **minimum nodal vertical displacement** for bending or the **midspan section rotation** for torsion. For a coarser and a refined mesh, the relative change is
 
-\[
-\delta_q(\%) = 100\,\frac{|q_{\mathrm{refined}}-q_{\mathrm{coarse}}|}{|q_{\mathrm{coarse}}|}.
-\]
-
+```math
+\delta_q(\%) =
+100\,\frac{|q_{\mathrm{refined}}-q_{\mathrm{coarse}}|}
+{|q_{\mathrm{coarse}}|}
+```
 The acceptance threshold is **0.2%** for both the longitudinal and transverse mesh comparisons. FEM3D checkpoints are checked with `audit.py` in addition to the observable comparison.
 
 **Interpretation.** These criteria demonstrate stability of the **specified displacement observables under the tested refinements**. They are not certified error bounds for the exact elasticity solution or convergence claims for every stress, strain, displacement component, or local gradient. In particular, the CUF studies **do not claim transverse convergence from 15 to 60 L9 domains**; the separate, computationally expensive 60-domain experiments are outside these campaigns.
