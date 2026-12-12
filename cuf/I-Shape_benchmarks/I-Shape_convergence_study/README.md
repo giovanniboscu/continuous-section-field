@@ -1,3 +1,5 @@
+# DRAFT
+
 # I-Section Convergence Study - CSF–CUF and FEM3D
 
 This directory contains the reproducible numerical-convergence studies for an I-shaped beam represented by a **Continuous Section Field (CSF)**. Two physical models are considered: a **prismatic, constant-material** beam and a **tapered beam with a longitudinally varying web material**. Each is analysed in **bending** and **torsion** using two numerical branches:
