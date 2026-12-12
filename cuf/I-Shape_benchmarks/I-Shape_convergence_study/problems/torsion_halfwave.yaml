@@ -1,0 +1,9 @@
+# Opposing sinusoidal global-z line loads along the tapered I-section corners.
+# N/mm intensity integrated over longitudinal dx.
+# This is a separate physical problem from the bottom-flange surface traction.
+model:
+  csf_yaml: ../models/model_cuf.yaml
+
+problem:
+  type: torsion_halfwave_transverse_supported
+  amplitude: 1.0

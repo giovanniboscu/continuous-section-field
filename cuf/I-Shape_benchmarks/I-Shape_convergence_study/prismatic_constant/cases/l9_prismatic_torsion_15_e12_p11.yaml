@@ -1,0 +1,46 @@
+# Prismatic constant-material beam, 15 L9 domains, torsion.
+# Longitudinal p-refinement of e12/p10 for prismatic convergence verification.
+
+case:
+  name: torsion_halfwave_prismatic
+
+problem:
+  yaml: ../../problems/torsion_prism_problem.yaml
+  adapter: csf.cuf.adapters.problem.torsion_halfwave_transverse_supported
+
+cuf:
+  basis: lagrangeL9
+  order: 2
+  basis_options:
+    domain_source: csf_polygons
+    mapping: isoparametric
+    connectivity: shared_points
+    boundary_tolerance: 1.0e-10
+    require_prismatic: false
+
+longitudinal:
+  method: finite_element
+  elements: 12
+  basis: lagrange
+  order: 11
+  gauss_order: 15
+  material_polynomial_degree: 1
+
+section_integration:
+  method: fixed_gauss_polygon
+  gauss_order: 12
+
+solver:
+  correctionMITC: true
+  verifyMITCAssembly: true
+  equilibration:
+    iterations: [1, 2, 3, 4, 5]
+
+sampling:
+  stations: [0.0, 0.25, 0.5, 0.75, 1.0]
+  displacement_samples: 201
+  stress_grid: 41
+
+output:
+  adapter: csf.cuf.adapters.output.post
+  directory: ../output/prismatic_l9_15/torsion_e12_p11
