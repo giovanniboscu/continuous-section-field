@@ -1,4 +1,4 @@
-# I-Section Convergence Study — CSF–CUF and FEM3D
+# I-Section Convergence Study - CSF–CUF and FEM3D
 
 This directory contains the reproducible numerical-convergence studies for an I-shaped beam represented by a **Continuous Section Field (CSF)**. Two physical models are considered: a **prismatic, constant-material** beam and a **tapered beam with a longitudinally varying web material**. Each is analysed in **bending** and **torsion** using two numerical branches:
 
@@ -9,7 +9,7 @@ Both branches obtain the physical geometry, material field, loads, and boundary 
 
 ## Convergence methodology
 
-**CSF–CUF — longitudinal h/p sensitivity.** The 15-domain L9 cross-sectional discretization is held fixed. The number of longitudinal finite elements (`e`, or *h* refinement) and their Lagrange polynomial order (`p`, or *p* refinement) are varied. For two solutions sampled at the same physical locations, the relative change is
+**CSF–CUF - longitudinal h/p sensitivity.** The 15-domain L9 cross-sectional discretization is held fixed. The number of longitudinal finite elements (`e`, or *h* refinement) and their Lagrange polynomial order (`p`, or *p* refinement) are varied. For two solutions sampled at the same physical locations, the relative change is
 
 \[
 \delta_{L2}(\%) = 100\,\frac{\|\mathbf u_{\mathrm{refined}}-\mathbf u_{\mathrm{base}}\|_2}{\|\mathbf u_{\mathrm{refined}}\|_2}.
@@ -17,7 +17,7 @@ Both branches obtain the physical geometry, material field, loads, and boundary 
 
 The acceptance threshold is **0.1%**. The tapered study compares **36 displacement components** (3 longitudinal stations, 4 section points, 3 displacement components); the prismatic study compares **60 components** (5 stations, 4 points, 3 components). The comparisons use the `response_eq5.txt` outputs of the fifth KKT equilibration variant. **Equilibration is a numerical-solution diagnostic, not mesh refinement.** The prismatic study tests separate *h* and *p* refinements; the tapered campaign additionally includes coarser and joint-refinement checks.
 
-**FEM3D — H8 mesh sensitivity.** The physical CSF model is unchanged while `nx` (longitudinal subdivisions) or `nu`, `nv` (transverse subdivisions per CSF domain) are refined. The monitored observable is the **minimum nodal vertical displacement** for bending or the **midspan section rotation** for torsion. For a coarser and a refined mesh, the relative change is
+**FEM3D - H8 mesh sensitivity.** The physical CSF model is unchanged while `nx` (longitudinal subdivisions) or `nu`, `nv` (transverse subdivisions per CSF domain) are refined. The monitored observable is the **minimum nodal vertical displacement** for bending or the **midspan section rotation** for torsion. For a coarser and a refined mesh, the relative change is
 
 \[
 \delta_q(\%) = 100\,\frac{|q_{\mathrm{refined}}-q_{\mathrm{coarse}}|}{|q_{\mathrm{coarse}}|}.

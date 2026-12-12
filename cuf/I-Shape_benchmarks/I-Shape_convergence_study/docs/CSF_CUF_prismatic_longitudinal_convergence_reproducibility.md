@@ -1,6 +1,6 @@
 # CSF–CUF longitudinal convergence: reproducible command sequence
 
-## Prismatic I-section with constant material properties — 15 L9 domains
+## Prismatic I-section with constant material properties - 15 L9 domains
 
 **Study:** Prismatic, homogeneous I-section defined by the Continuous Section Field (CSF) model  
 **Scope:** CSF–CUF bending and torsion; longitudinal finite-element *h/p* displacement convergence  
