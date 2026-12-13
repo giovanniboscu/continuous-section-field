@@ -66,12 +66,14 @@ The YAML files are **repository inputs**: reproducing a run does not require rec
 
 Each row follows the references stored in the case and problem files. Links open the files on GitHub. Run the shell commands from the working directory specified in the guide.
 
+
 | Case | Problem | Model |
 |---|---|---|
 | [`cases/prismatic_bending_5_8.yaml`](cases/prismatic_bending_5_8.yaml) | [`bending_prism_problem.yaml`](problems/bending_prism_problem.yaml) | [`model_cuf_prism_p15.yaml`](models/model_cuf_prism_p15.yaml) |
 | [`cases/prismatic_torsion_12_10.yaml`](cases/prismatic_torsion_12_10.yaml) | [`torsion_prism_problem.yaml`](problems/torsion_prism_problem.yaml) | [`model_cuf_prism_p15.yaml`](models/model_cuf_prism_p15.yaml) |
 | [`cases/tapered_bending_5_8.yaml`](cases/tapered_bending_5_8.yaml) | [`bending_problem.yaml`](problems/bending_problem.yaml) | [`model_cuf.yaml`](models/model_cuf.yaml) |
 | [`cases/tapered_torsion_12_10.yaml`](cases/tapered_torsion_12_10.yaml) | [`torsion_halfwave.yaml`](problems/torsion_halfwave.yaml) | [`model_cuf.yaml`](models/model_cuf.yaml) |
+
 
 Run all commands from `I-Shape_convergence_study/`. In each case filename, the last two numbers specify the CUF longitudinal element count and polynomial order. FEM3D reads the shared physical problem and uses `--nx`, `--nu` and `--nv` for its mesh.
 
