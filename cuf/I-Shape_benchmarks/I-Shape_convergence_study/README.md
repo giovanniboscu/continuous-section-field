@@ -51,9 +51,7 @@ To **reproduce the convergence evidence**, follow the relevant guide, including 
 |---|---|
 | `models/` | Shared CSF section geometry and material definitions for prismatic and tapered models. |
 | `problems/` | Physical bending and torsion load cases and boundary conditions. |
-| `cases/` | FEM3D case inputs that reference the shared physical problems. |
-| `series/cuf_bending/`, `series/cuf_torsion/` | Existing YAML configurations for the tapered CSF–CUF longitudinal convergence campaign. |
-| `prismatic_constant/cases/` | Existing YAML configurations for the prismatic CSF–CUF longitudinal convergence campaign. |
+| [`cases/`](cases/) | 18 CSF–CUF configurations. FEM3D uses the same four selected case files as CSF–CUF. |
 | `docs/` | The four detailed convergence guides and FEM3D architecture description. |
 | `direct_output/` | Selected final tapered CSF–CUF displacement samples and checkpoints. |
 | `prismatic_constant/output/` | Selected final prismatic CSF–CUF displacement samples and checkpoints. |
@@ -63,6 +61,19 @@ To **reproduce the convergence evidence**, follow the relevant guide, including 
 | `fem_driver.py`, `audit.py` | FEM3D solver driver and model/solution validation routines. |
 
 The YAML files are **repository inputs**: reproducing a run does not require recreating or editing them. Intermediate convergence outputs and historical experiments are intentionally excluded from this cleaned distribution. The detailed guides provide the commands needed to regenerate the convergence studies.
+
+## YAML inputs for the selected runs
+
+Each row follows the references stored in the case and problem files. Links open the files on GitHub. Run the shell commands from the working directory specified in the guide.
+
+| Case | Problem | Model |
+|---|---|---|
+| [`cases/prismatic_bending_5_8.yaml`](cases/prismatic_bending_5_8.yaml) | [`bending_prism_problem.yaml`](problems/bending_prism_problem.yaml) | [`model_cuf_prism_p15.yaml`](models/model_cuf_prism_p15.yaml) |
+| [`cases/prismatic_torsion_12_10.yaml`](cases/prismatic_torsion_12_10.yaml) | [`torsion_prism_problem.yaml`](problems/torsion_prism_problem.yaml) | [`model_cuf_prism_p15.yaml`](models/model_cuf_prism_p15.yaml) |
+| [`cases/tapered_bending_5_8.yaml`](cases/tapered_bending_5_8.yaml) | [`bending_problem.yaml`](problems/bending_problem.yaml) | [`model_cuf.yaml`](models/model_cuf.yaml) |
+| [`cases/tapered_torsion_12_10.yaml`](cases/tapered_torsion_12_10.yaml) | [`torsion_halfwave.yaml`](problems/torsion_halfwave.yaml) | [`model_cuf.yaml`](models/model_cuf.yaml) |
+
+Run all commands from `I-Shape_convergence_study/`. In each case filename, the last two numbers specify the CUF longitudinal element count and polynomial order. FEM3D reads the shared physical problem and uses `--nx`, `--nu` and `--nv` for its mesh.
 
 ## Run only the selected configurations
 
@@ -85,15 +96,9 @@ cd cuf/I-Shape_benchmarks/I-Shape_convergence_study
 
 ### A. CSF–CUF, prismatic constant material
 
-These two commands must be run from `prismatic_constant/`. Return to the study root before the other groups:
-
 ```bash
-cd prismatic_constant
-
-time csf-cuf cases/l9_prismatic_bending_15_e5_p8.yaml
-time csf-cuf cases/l9_prismatic_torsion_15_e12_p10.yaml
-
-cd ..
+time csf-cuf cases/prismatic_bending_5_8.yaml
+time csf-cuf cases/prismatic_torsion_12_10.yaml
 ```
 
 Selected displacement outputs:
@@ -106,8 +111,8 @@ Selected displacement outputs:
 Run from `I-Shape_convergence_study/`:
 
 ```bash
-time csf-cuf series/cuf_bending/5_8.yaml
-time csf-cuf series/cuf_torsion/12_10.yaml
+time csf-cuf cases/tapered_bending_5_8.yaml
+time csf-cuf cases/tapered_torsion_12_10.yaml
 ```
 
 Selected displacement outputs:
@@ -123,11 +128,11 @@ Run from `I-Shape_convergence_study/`. The `mkdir -p` command creates **only mis
 mkdir -p results/reproduction/fem_prismatic/bending/B2 results/reproduction/fem_prismatic/torsion/T2
 
 time python -u fem_driver.py \
-  cases/bending_prism_case.yaml results/reproduction/fem_prismatic/bending/B2/solution.npz \
+  cases/prismatic_bending_5_8.yaml results/reproduction/fem_prismatic/bending/B2/solution.npz \
   --nx 320 --nu 4 --nv 4
 
 time python -u fem_driver.py \
-  cases/torsion_prism_case.yaml results/reproduction/fem_prismatic/torsion/T2/solution.npz \
+  cases/prismatic_torsion_12_10.yaml results/reproduction/fem_prismatic/torsion/T2/solution.npz \
   --nx 80 --nu 8 --nv 8
 ```
 
@@ -144,11 +149,11 @@ Run from `I-Shape_convergence_study/`:
 mkdir -p results/reproduction/fem_bending/B2 results/reproduction/fem_torsion/T2
 
 time python -u fem_driver.py \
-  cases/bending_case.yaml results/reproduction/fem_bending/B2/solution.npz \
+  cases/tapered_bending_5_8.yaml results/reproduction/fem_bending/B2/solution.npz \
   --nx 320 --nu 4 --nv 4
 
 time python -u fem_driver.py \
-  cases/torsion_case.yaml results/reproduction/fem_torsion/T2/solution.npz \
+  cases/tapered_torsion_12_10.yaml results/reproduction/fem_torsion/T2/solution.npz \
   --nx 80 --nu 8 --nv 8
 ```
 
