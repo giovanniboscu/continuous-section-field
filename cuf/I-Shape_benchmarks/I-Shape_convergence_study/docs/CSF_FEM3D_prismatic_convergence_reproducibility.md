@@ -13,11 +13,11 @@ The starting point is **one prismatic CSF beam model** and **two distinct physic
 | Item | Definition |
 | --- | --- |
 | Working directory | `cuf/I-Shape_benchmarks/I-Shape_convergence_study` (the directory containing `fem_driver.py`) |
-| Physical CSF model | `models/model_cuf_prism_p15.yaml` |
-| Bending case | `cases/bending_prism_case.yaml` |
-| Bending problem | `problems/bending_prism_problem.yaml` |
-| Torsion case | `cases/torsion_prism_case.yaml` |
-| Torsion problem | `problems/torsion_prism_problem.yaml` |
+| Physical CSF model | [`models/model_cuf_prism_p15.yaml`](../models/model_cuf_prism_p15.yaml) |
+| Bending case | [`cases/prismatic_bending_5_8.yaml`](../cases/prismatic_bending_5_8.yaml) |
+| Bending problem | [`problems/bending_prism_problem.yaml`](../problems/bending_prism_problem.yaml) |
+| Torsion case | [`cases/prismatic_torsion_12_10.yaml`](../cases/prismatic_torsion_12_10.yaml) |
+| Torsion problem | [`problems/torsion_prism_problem.yaml`](../problems/torsion_prism_problem.yaml) |
 | FEM3D driver | `fem_driver.py` |
 | Validation and observables | `audit.py`: `check()` and `observable()` |
 | Solver | OpenSees with MUMPS as the primary linear-system solver |
@@ -26,7 +26,7 @@ The starting point is **one prismatic CSF beam model** and **two distinct physic
 
 ### 1.1 Physical beam
 
-The physical model is specified by `models/model_cuf_prism_p15.yaml`. Its two longitudinal CSF stations have identical polygon geometry and material weights; the YAML anchor/alias makes the second station reuse the first station's polygon definitions.
+The physical model is specified by [`models/model_cuf_prism_p15.yaml`](../models/model_cuf_prism_p15.yaml). Its two longitudinal CSF stations have identical polygon geometry and material weights; the YAML anchor/alias makes the second station reuse the first station's polygon definitions.
 
 | Property | Value |
 | --- | --- |
@@ -49,11 +49,11 @@ The **YAML model and shared CSF APIs are authoritative**; the table is a human-r
 The two case files must lead to the same prismatic model through their respective problem definitions:
 
 ```text
-cases/bending_prism_case.yaml
+cases/prismatic_bending_5_8.yaml
   -> problems/bending_prism_problem.yaml
      -> models/model_cuf_prism_p15.yaml
 
-cases/torsion_prism_case.yaml
+cases/prismatic_torsion_12_10.yaml
   -> problems/torsion_prism_problem.yaml
      -> models/model_cuf_prism_p15.yaml
 ```
@@ -190,33 +190,33 @@ set -e
 
 # BENDING: longitudinal pair and transverse refinement.
 timeout -k 10s 20m python -u fem_driver.py \
-  cases/bending_prism_case.yaml \
+  cases/prismatic_bending_5_8.yaml \
   results/reproduction/fem_prismatic/bending/B1/solution.npz \
   --nx 160 --nu 4 --nv 4
 
 timeout -k 10s 20m python -u fem_driver.py \
-  cases/bending_prism_case.yaml \
+  cases/prismatic_bending_5_8.yaml \
   results/reproduction/fem_prismatic/bending/B2/solution.npz \
   --nx 320 --nu 4 --nv 4
 
 timeout -k 10s 20m python -u fem_driver.py \
-  cases/bending_prism_case.yaml \
+  cases/prismatic_bending_5_8.yaml \
   results/reproduction/fem_prismatic/bending/B3/solution.npz \
   --nx 320 --nu 6 --nv 6
 
 # TORSION: longitudinal pair and transverse refinement.
 timeout -k 10s 20m python -u fem_driver.py \
-  cases/torsion_prism_case.yaml \
+  cases/prismatic_torsion_12_10.yaml \
   results/reproduction/fem_prismatic/torsion/T1/solution.npz \
   --nx 60 --nu 8 --nv 8
 
 timeout -k 10s 20m python -u fem_driver.py \
-  cases/torsion_prism_case.yaml \
+  cases/prismatic_torsion_12_10.yaml \
   results/reproduction/fem_prismatic/torsion/T2/solution.npz \
   --nx 80 --nu 8 --nv 8
 
 timeout -k 10s 20m python -u fem_driver.py \
-  cases/torsion_prism_case.yaml \
+  cases/prismatic_torsion_12_10.yaml \
   results/reproduction/fem_prismatic/torsion/T3/solution.npz \
   --nx 80 --nu 10 --nv 10
 ```
@@ -334,3 +334,14 @@ Keep the six NPZ files if readers should be able to re-run the audit and mesh co
 - It does not imply the same accuracy for local stresses, strain gradients, all displacement components, or section resultants.
 - The reported results refer exclusively to the **prismatic I-section with constant material properties** and the bending and torsion problems defined by the files listed in Section 1.
 - Runtime and last digits may vary with hardware, Python/OpenSeesPy versions and linear solver configuration. Record the repository commit and numerical software versions when archiving the campaign.
+
+## YAML inputs
+
+The element count and order in each filename apply to CSF–CUF. FEM3D takes its mesh dimensions from `--nx`, `--nu` and `--nv`.
+
+Each row follows the references stored in the case and problem files. Links open the files on GitHub. Run the shell commands from the working directory specified in the guide.
+
+| Case | Problem | Model |
+|---|---|---|
+| [`cases/prismatic_bending_5_8.yaml`](../cases/prismatic_bending_5_8.yaml) | [`bending_prism_problem.yaml`](../problems/bending_prism_problem.yaml) | [`model_cuf_prism_p15.yaml`](../models/model_cuf_prism_p15.yaml) |
+| [`cases/prismatic_torsion_12_10.yaml`](../cases/prismatic_torsion_12_10.yaml) | [`torsion_prism_problem.yaml`](../problems/torsion_prism_problem.yaml) | [`model_cuf_prism_p15.yaml`](../models/model_cuf_prism_p15.yaml) |

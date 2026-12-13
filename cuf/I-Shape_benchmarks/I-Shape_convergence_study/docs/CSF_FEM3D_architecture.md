@@ -60,7 +60,7 @@ The implementation enters through a case path, for example:
 
 ```bash
 python -u fem_driver.py \
-  cases/bending_case.yaml results/fem_bending/B2/solution.npz \
+  cases/tapered_bending_5_8.yaml results/fem_bending/B2/solution.npz \
   --nx 320 --nu 4 --nv 4
 ```
 
@@ -242,3 +242,13 @@ The intended relationship is **common physics, different numerical formulations*
 This establishes a meaningful **numerical cross-check**: the two approaches obtain their properties from the same authoritative model but construct and solve different discrete systems. Agreement can support verification of the numerical formulations; disagreement can reveal discretization, implementation or modelling issues. Because the physical model is shared, such agreement is **not** an independent experimental validation of CSF itself.
 
 **In summary:** CSF owns the physical beam; the shared adapters own the physical problem; FEM3D owns H8 meshing, numerical load projection and the OpenSees solve. The observed mesh-convergence evidence and its acceptance criterion belong in the companion reproducibility document, not in this architectural contract.
+
+## YAML inputs
+
+The element count and order in each filename apply to CSF–CUF. FEM3D takes its mesh dimensions from `--nx`, `--nu` and `--nv`.
+
+Each row follows the references stored in the case and problem files. Links open the files on GitHub. Run the shell commands from the working directory specified in the guide.
+
+| Case | Problem | Model |
+|---|---|---|
+| [`cases/tapered_bending_5_8.yaml`](../cases/tapered_bending_5_8.yaml) | [`bending_problem.yaml`](../problems/bending_problem.yaml) | [`model_cuf.yaml`](../models/model_cuf.yaml) |

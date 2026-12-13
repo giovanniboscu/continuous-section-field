@@ -13,9 +13,9 @@ The starting point is **one physical beam model** with **two distinct load cases
 | Item | Definition |
 | --- | --- |
 | Working directory | `cuf/I-Shape_benchmarks/I-Shape_convergence_study` |
-| CSF model | `models/model_cuf.yaml` |
-| Bending case | `cases/bending_case.yaml` |
-| Torsion case | `cases/torsion_case.yaml` |
+| CSF model | [`models/model_cuf.yaml`](../models/model_cuf.yaml) |
+| Bending case | [`cases/tapered_bending_5_8.yaml`](../cases/tapered_bending_5_8.yaml) |
+| Torsion case | [`cases/tapered_torsion_12_10.yaml`](../cases/tapered_torsion_12_10.yaml) |
 | FEM3D executable | `fem_driver.py` |
 | Validation and observables | `audit.py` (`check`, `observable`) |
 | Solver | OpenSees; MUMPS configured as the primary linear system solver, with the driver's existing fallback available |
@@ -119,28 +119,28 @@ set -e
 
 # BENDING: longitudinal pair, then transverse refinement.
 timeout -k 10s 20m python -u fem_driver.py \
-  cases/bending_case.yaml results/reproduction/fem_bending/B1/solution.npz \
+  cases/tapered_bending_5_8.yaml results/reproduction/fem_bending/B1/solution.npz \
   --nx 160 --nu 4 --nv 4
 
 timeout -k 10s 20m python -u fem_driver.py \
-  cases/bending_case.yaml results/reproduction/fem_bending/B2/solution.npz \
+  cases/tapered_bending_5_8.yaml results/reproduction/fem_bending/B2/solution.npz \
   --nx 320 --nu 4 --nv 4
 
 timeout -k 10s 20m python -u fem_driver.py \
-  cases/bending_case.yaml results/reproduction/fem_bending/B3/solution.npz \
+  cases/tapered_bending_5_8.yaml results/reproduction/fem_bending/B3/solution.npz \
   --nx 320 --nu 6 --nv 6
 
 # TORSION: longitudinal pair, then transverse refinement.
 timeout -k 10s 20m python -u fem_driver.py \
-  cases/torsion_case.yaml results/reproduction/fem_torsion/T1/solution.npz \
+  cases/tapered_torsion_12_10.yaml results/reproduction/fem_torsion/T1/solution.npz \
   --nx 60 --nu 8 --nv 8
 
 timeout -k 10s 20m python -u fem_driver.py \
-  cases/torsion_case.yaml results/reproduction/fem_torsion/T2/solution.npz \
+  cases/tapered_torsion_12_10.yaml results/reproduction/fem_torsion/T2/solution.npz \
   --nx 80 --nu 8 --nv 8
 
 timeout -k 10s 20m python -u fem_driver.py \
-  cases/torsion_case.yaml results/reproduction/fem_torsion/T3/solution.npz \
+  cases/tapered_torsion_12_10.yaml results/reproduction/fem_torsion/T3/solution.npz \
   --nx 80 --nu 10 --nv 10
 ```
 
@@ -256,3 +256,14 @@ Retain all six simulation outputs if a reader should be able to re-run the conve
 - They are not certified to the same tolerance for the entire 3D displacement field, shear stresses, section resultants or local gradients.
 - This document covers **only the tapered, longitudinally variable-material scenario**. The tapered constant-material and prismatic constant-material scenarios require their own case runs and convergence evidence.
 - Exact numerical repetition also depends on the software build and numerical environment; record the repository commit and relevant Python/OpenSeesPy solver versions when archiving the study.
+
+## YAML inputs
+
+The element count and order in each filename apply to CSF–CUF. FEM3D takes its mesh dimensions from `--nx`, `--nu` and `--nv`.
+
+Each row follows the references stored in the case and problem files. Links open the files on GitHub. Run the shell commands from the working directory specified in the guide.
+
+| Case | Problem | Model |
+|---|---|---|
+| [`cases/tapered_bending_5_8.yaml`](../cases/tapered_bending_5_8.yaml) | [`bending_problem.yaml`](../problems/bending_problem.yaml) | [`model_cuf.yaml`](../models/model_cuf.yaml) |
+| [`cases/tapered_torsion_12_10.yaml`](../cases/tapered_torsion_12_10.yaml) | [`torsion_halfwave.yaml`](../problems/torsion_halfwave.yaml) | [`model_cuf.yaml`](../models/model_cuf.yaml) |

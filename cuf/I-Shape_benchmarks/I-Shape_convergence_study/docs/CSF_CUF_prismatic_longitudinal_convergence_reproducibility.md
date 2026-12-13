@@ -5,7 +5,7 @@
 **Study:** Prismatic, homogeneous I-section defined by the Continuous Section Field (CSF) model  
 **Scope:** CSF–CUF bending and torsion; longitudinal finite-element *h/p* displacement convergence  
 **Execution record:** 12 December 2026  
-**Working directory:** `cuf/I-Shape_benchmarks/I-Shape_convergence_study/prismatic_constant`, relative to the repository root  
+**Working directory:** `cuf/I-Shape_benchmarks/I-Shape_convergence_study`, relative to the repository root  
 **Acceptance tolerance:** **0.1%** relative L2 change of the sampled displacement vector
 
 This document contains the commands needed to **regenerate all six numerical solutions from their existing YAML files**, calculate the four longitudinal refinement comparisons, and recover the two selected configurations. It follows the organization of `CSF_CUF_longitudinal_convergence_reproducibility.md`, which addresses a *different*, tapered and variable-material model. The present prismatic campaign is an independent verification; it is not a replay of the tapered problem.
@@ -16,15 +16,15 @@ This document contains the commands needed to **regenerate all six numerical sol
 
 ## 1. Input files and model definition
 
-Run all commands from `prismatic_constant`, with the repository environment and `csf-cuf` executable available. Paths below are relative to that working directory.
+Run all commands from `I-Shape_convergence_study`, with the repository environment and `csf-cuf` executable available. Paths below are relative to that working directory.
 
 | Existing input | Purpose |
 |---|---|
-| `../models/model_cuf_prism_p15.yaml` | Common prismatic CSF geometry and homogeneous material definition. |
-| `../problems/bending_prism_problem.yaml` | Bending load and physical boundary-condition definition. |
-| `../problems/torsion_prism_problem.yaml` | Torsional half-wave load and physical boundary-condition definition. |
-| `cases/l9_prismatic_bending_15_*.yaml` | Three existing bending configurations. |
-| `cases/l9_prismatic_torsion_15_*.yaml` | Three existing torsion configurations. |
+| [`models/model_cuf_prism_p15.yaml`](../models/model_cuf_prism_p15.yaml) | Common prismatic CSF geometry and homogeneous material definition. |
+| [`problems/bending_prism_problem.yaml`](../problems/bending_prism_problem.yaml) | Bending load and physical boundary-condition definition. |
+| [`problems/torsion_prism_problem.yaml`](../problems/torsion_prism_problem.yaml) | Torsional half-wave load and physical boundary-condition definition. |
+| `cases/prismatic_bending_*.yaml` | Three existing bending configurations. |
+| `cases/prismatic_torsion_*.yaml` | Three existing torsion configurations. |
 
 Each case YAML links to its problem file, and each problem refers to the same prismatic CSF model. The relative references inside a YAML file are interpreted relative to **that YAML file's directory**, not to the shell's working directory.
 
@@ -47,30 +47,30 @@ The case/problem/model YAML files remain authoritative for the exact loads, cons
 
 | Existing YAML | Longitudinal elements (`e`) | Lagrange order (`p`) | Role |
 |---|---:|---:|---|
-| `cases/l9_prismatic_bending_15_e5_p8.yaml` | **5** | **8** | Candidate selected configuration |
-| `cases/l9_prismatic_bending_15_e6_p8.yaml` | 6 | 8 | Longitudinal element refinement (*h*) |
-| `cases/l9_prismatic_bending_15_e5_p9.yaml` | 5 | 9 | Longitudinal order refinement (*p*) |
+| [`cases/prismatic_bending_5_8.yaml`](../cases/prismatic_bending_5_8.yaml) | **5** | **8** | Candidate selected configuration |
+| [`cases/prismatic_bending_6_8.yaml`](../cases/prismatic_bending_6_8.yaml) | 6 | 8 | Longitudinal element refinement (*h*) |
+| [`cases/prismatic_bending_5_9.yaml`](../cases/prismatic_bending_5_9.yaml) | 5 | 9 | Longitudinal order refinement (*p*) |
 
 From the **repository root**, enter the working directory once:
 
 ```bash
-cd cuf/I-Shape_benchmarks/I-Shape_convergence_study/prismatic_constant
+cd cuf/I-Shape_benchmarks/I-Shape_convergence_study
 ```
 
 Run the three existing cases:
 
 ```bash
-time csf-cuf cases/l9_prismatic_bending_15_e5_p8.yaml
-time csf-cuf cases/l9_prismatic_bending_15_e6_p8.yaml
-time csf-cuf cases/l9_prismatic_bending_15_e5_p9.yaml
+time csf-cuf cases/prismatic_bending_5_8.yaml
+time csf-cuf cases/prismatic_bending_6_8.yaml
+time csf-cuf cases/prismatic_bending_5_9.yaml
 ```
 
 Their final displacement samples are written to:
 
 ```text
-output/prismatic_l9_15/bending_e5_p8/response_eq5.txt
-output/prismatic_l9_15/bending_e6_p8/response_eq5.txt
-output/prismatic_l9_15/bending_e5_p9/response_eq5.txt
+output/prismatic_bending_5_8/response_eq5.txt
+output/prismatic_bending_6_8/response_eq5.txt
+output/prismatic_bending_5_9/response_eq5.txt
 ```
 
 Only one longitudinal parameter changes in each refinement from the candidate. The transverse discretization, physical model, loading, boundary conditions, quadrature and output sampling remain unchanged.
@@ -79,24 +79,24 @@ Only one longitudinal parameter changes in each refinement from the candidate. T
 
 | Existing YAML | Longitudinal elements (`e`) | Lagrange order (`p`) | Role |
 |---|---:|---:|---|
-| `cases/l9_prismatic_torsion_15_e12_p10.yaml` | **12** | **10** | Candidate selected configuration |
-| `cases/l9_prismatic_torsion_15_e13_p10.yaml` | 13 | 10 | Longitudinal element refinement (*h*) |
-| `cases/l9_prismatic_torsion_15_e12_p11.yaml` | 12 | 11 | Longitudinal order refinement (*p*) |
+| [`cases/prismatic_torsion_12_10.yaml`](../cases/prismatic_torsion_12_10.yaml) | **12** | **10** | Candidate selected configuration |
+| [`cases/prismatic_torsion_13_10.yaml`](../cases/prismatic_torsion_13_10.yaml) | 13 | 10 | Longitudinal element refinement (*h*) |
+| [`cases/prismatic_torsion_12_11.yaml`](../cases/prismatic_torsion_12_11.yaml) | 12 | 11 | Longitudinal order refinement (*p*) |
 
-Still in `prismatic_constant`, run:
+Still in `I-Shape_convergence_study`, run:
 
 ```bash
-time csf-cuf cases/l9_prismatic_torsion_15_e12_p10.yaml
-time csf-cuf cases/l9_prismatic_torsion_15_e13_p10.yaml
-time csf-cuf cases/l9_prismatic_torsion_15_e12_p11.yaml
+time csf-cuf cases/prismatic_torsion_12_10.yaml
+time csf-cuf cases/prismatic_torsion_13_10.yaml
+time csf-cuf cases/prismatic_torsion_12_11.yaml
 ```
 
 Their final displacement samples are written to:
 
 ```text
-output/prismatic_l9_15/torsion_e12_p10/response_eq5.txt
-output/prismatic_l9_15/torsion_e13_p10/response_eq5.txt
-output/prismatic_l9_15/torsion_e12_p11/response_eq5.txt
+output/prismatic_torsion_12_10/response_eq5.txt
+output/prismatic_torsion_13_10/response_eq5.txt
+output/prismatic_torsion_12_11/response_eq5.txt
 ```
 
 **Solver note.** The recorded torsion solves used PARDISO because the memory estimate did not permit a dense solve. Solver selection is governed by available memory and does not change the prescribed YAML refinement parameters. Keep MITC correction and assembly verification enabled in all three torsion cases.
@@ -118,14 +118,14 @@ For an initial configuration `A` and its longitudinally refined configuration `B
 
 Here the vectors contain the **same 60 displacement components at the same physical sample coordinates**. The denominator is the norm of the **refined** solution. A comparison passes if `delta <= 0.1%`.
 
-The self-contained command below reads the **freshly generated `response_eq5.txt` files**. It uses only Python's standard library, rejects missing/duplicate/non-finite samples, checks that the physical coordinates agree, and calculates all four relative L2 changes. Run it from `prismatic_constant` **after Sections 2 and 3**:
+The self-contained command below reads the **freshly generated `response_eq5.txt` files**. It uses only Python's standard library, rejects missing/duplicate/non-finite samples, checks that the physical coordinates agree, and calculates all four relative L2 changes. Run it from `I-Shape_convergence_study` **after Sections 2 and 3**:
 
 ```bash
 python - <<'PY'
 from pathlib import Path
 from math import fsum, isclose, isfinite, sqrt
 
-root = Path('output/prismatic_l9_15')
+root = Path('output')
 point_order = ('center', 'plus', 'minus', 'bottom_mid')
 station_order = (0.0, 0.25, 0.50, 0.75, 1.0)
 expected_keys = [(station, point)
@@ -180,10 +180,10 @@ def compare(label, before, after):
 
 
 checks = (
-    ('BENDING h', 'bending_e5_p8', 'bending_e6_p8'),
-    ('BENDING p', 'bending_e5_p8', 'bending_e5_p9'),
-    ('TORSION h', 'torsion_e12_p10', 'torsion_e13_p10'),
-    ('TORSION p', 'torsion_e12_p10', 'torsion_e12_p11'),
+    ('BENDING h', 'prismatic_bending_5_8', 'prismatic_bending_6_8'),
+    ('BENDING p', 'prismatic_bending_5_8', 'prismatic_bending_5_9'),
+    ('TORSION h', 'prismatic_torsion_12_10', 'prismatic_torsion_13_10'),
+    ('TORSION p', 'prismatic_torsion_12_10', 'prismatic_torsion_12_11'),
 )
 passed = [compare(label, before, after) for label, before, after in checks]
 if not all(passed):
@@ -217,16 +217,29 @@ This prismatic study did **not** execute joint refinement `(e+1,p+1)` or a new c
 
 | Problem | Selected existing YAML | `e` | `p` | Selected displacement output |
 |---|---|---:|---:|---|
-| **Bending** | `cases/l9_prismatic_bending_15_e5_p8.yaml` | **5** | **8** | `output/prismatic_l9_15/bending_e5_p8/response_eq5.txt` |
-| **Torsion** | `cases/l9_prismatic_torsion_15_e12_p10.yaml` | **12** | **10** | `output/prismatic_l9_15/torsion_e12_p10/response_eq5.txt` |
+| **Bending** | [`cases/prismatic_bending_5_8.yaml`](../cases/prismatic_bending_5_8.yaml) | **5** | **8** | `output/prismatic_bending_5_8/response_eq5.txt` |
+| **Torsion** | [`cases/prismatic_torsion_12_10.yaml`](../cases/prismatic_torsion_12_10.yaml) | **12** | **10** | `output/prismatic_torsion_12_10/response_eq5.txt` |
 
 The corresponding selected equilibrium-5 checkpoints are:
 
 ```text
-output/prismatic_l9_15/bending_e5_p8/solution_eq5.cuf.npz
-output/prismatic_l9_15/torsion_e12_p10/torsion_halfwave_prismatic_eq5.cuf.npz
+output/prismatic_bending_5_8/solution_eq5.cuf.npz
+output/prismatic_torsion_12_10/torsion_halfwave_prismatic_eq5.cuf.npz
 ```
 
 The two selected cases have **already been run** as part of Sections 2 and 3. No additional production rerun and **no YAML recreation** are needed to reproduce this longitudinal convergence assessment.
 
 **Final result:** For the **fixed 15-domain L9 prismatic homogeneous CSF model**, retain **`e=5, p=8` for bending** and **`e=12, p=10` for torsion**, based on the stated 60-component displacement-sample stability tests. The 60-domain transverse campaign is explicitly outside the scope of this procedure.
+
+## YAML inputs
+
+Each row follows the references stored in the case and problem files. Links open the files on GitHub. Run the shell commands from the working directory specified in the guide.
+
+| Case | Problem | Model |
+|---|---|---|
+| [`cases/prismatic_bending_5_9.yaml`](../cases/prismatic_bending_5_9.yaml) | [`bending_prism_problem.yaml`](../problems/bending_prism_problem.yaml) | [`model_cuf_prism_p15.yaml`](../models/model_cuf_prism_p15.yaml) |
+| [`cases/prismatic_bending_6_8.yaml`](../cases/prismatic_bending_6_8.yaml) | [`bending_prism_problem.yaml`](../problems/bending_prism_problem.yaml) | [`model_cuf_prism_p15.yaml`](../models/model_cuf_prism_p15.yaml) |
+| [`cases/prismatic_bending_5_8.yaml`](../cases/prismatic_bending_5_8.yaml) | [`bending_prism_problem.yaml`](../problems/bending_prism_problem.yaml) | [`model_cuf_prism_p15.yaml`](../models/model_cuf_prism_p15.yaml) |
+| [`cases/prismatic_torsion_13_10.yaml`](../cases/prismatic_torsion_13_10.yaml) | [`torsion_prism_problem.yaml`](../problems/torsion_prism_problem.yaml) | [`model_cuf_prism_p15.yaml`](../models/model_cuf_prism_p15.yaml) |
+| [`cases/prismatic_torsion_12_11.yaml`](../cases/prismatic_torsion_12_11.yaml) | [`torsion_prism_problem.yaml`](../problems/torsion_prism_problem.yaml) | [`model_cuf_prism_p15.yaml`](../models/model_cuf_prism_p15.yaml) |
+| [`cases/prismatic_torsion_12_10.yaml`](../cases/prismatic_torsion_12_10.yaml) | [`torsion_prism_problem.yaml`](../problems/torsion_prism_problem.yaml) | [`model_cuf_prism_p15.yaml`](../models/model_cuf_prism_p15.yaml) |
