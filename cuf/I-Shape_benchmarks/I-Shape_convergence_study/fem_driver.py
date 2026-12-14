@@ -65,6 +65,8 @@ def _q4_vertices(provider, x: float, domain_id: int, area: float) -> np.ndarray:
     V = np.asarray(domain.vertices, dtype=float)
     if V.shape != (4, 2) or not np.all(np.isfinite(V)):
         raise ValueError(f"CSF domain {domain_id} must be a finite quadrilateral Q4")
+    # Each cross product measures the turn at one corner. A strictly positive turn at
+    # every corner enforces counterclockwise order and rules out flat or concave corners.
     edges = np.roll(V, -1, axis=0) - V
     next_edges = np.roll(edges, -1, axis=0)
     cross = edges[:,0] * next_edges[:,1] - edges[:,1] * next_edges[:,0]
@@ -77,6 +79,7 @@ def _q4_vertices(provider, x: float, domain_id: int, area: float) -> np.ndarray:
 
 def _q4_point(V: np.ndarray, u: float, v: float) -> np.ndarray:
     """Bilinear Q4 interpolation in the section only; CSF supplies all corners."""
+    # Here u and v range from 0 to 1. The surface quadrature below uses [-1, 1].
     return ((1-u)*(1-v)*V[0] + u*(1-v)*V[1]
             + u*v*V[2] + (1-u)*v*V[3])
 
@@ -109,6 +112,8 @@ def _edge_intersection_kind(A: np.ndarray, B: np.ndarray, lengths_a, lengths_b, 
                 continue
             if abs(_cross2(ab, cd)) > tol * length2:
                 continue
+            # Project both endpoints onto AB, where A maps to 0 and B to 1.
+            # Clipping to that interval separates a shared edge from a single touching point.
             t0, t1 = float(np.dot(c-a, ab)/length**2), float(np.dot(d-a, ab)/length**2)
             overlap = min(1.0, max(t0,t1)) - max(0.0, min(t0,t1))
             if overlap*length <= tol:
@@ -126,6 +131,7 @@ def _edge_intersection_kind(A: np.ndarray, B: np.ndarray, lengths_a, lengths_b, 
 
 
 def _edge_nodes(grid: np.ndarray, edge: int) -> np.ndarray:
+    # Follow the polygon around its perimeter, reversing the grid traversal on the last two edges.
     if edge == 0:
         return grid[0, :]
     if edge == 1:
@@ -146,6 +152,8 @@ def _h8_jacobian_check(nodes: np.ndarray, elements: np.ndarray):
         [-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1],
     ], dtype=float)
     g = 1.0 / np.sqrt(3.0)
+    # Test all eight integration points. A positive determinant at the center alone
+    # can miss a local inversion in a distorted brick.
     for a in (-g,g):
         for b in (-g,g):
             for c in (-g,g):
@@ -156,6 +164,7 @@ def _h8_jacobian_check(nodes: np.ndarray, elements: np.ndarray):
                     derivs[:,k] = (signs[:,k]/8.0
                         * (1.0+signs[:,rest[0]]*points[rest[0]])
                         * (1.0+signs[:,rest[1]]*points[rest[1]]))
+                # Contract the node index to form one 3 x 3 Jacobian per element.
                 J = np.einsum('eai,aj->eij', nodes[elements], derivs)
                 determinants = np.linalg.det(J)
                 bad = np.flatnonzero(~np.isfinite(determinants) | (determinants <= 0))
@@ -216,6 +225,7 @@ def build_h8_mesh(bridge, *, nx: int, nu: int, nv: int, loaded_edges) -> H8Mesh:
                     pairs.append((k, edge_k, j, edge_j))
         return pairs
 
+    # Use the first section as the reference for which domain edges must stay connected.
     shared = interface_pairs(geometry0, station_edge_lengths(x0))
 
     # Merge coincident Q4 nodes across all CSF domains at every x station.
@@ -227,6 +237,7 @@ def build_h8_mesh(bridge, *, nx: int, nu: int, nv: int, loaded_edges) -> H8Mesh:
         geometry = station_geometry(float(x))
         if interface_pairs(geometry, station_edge_lengths(float(x))) != shared:
             raise ValueError(f"Incompatible H8 interface layout at x={x:g}")
+        # Reset the lookup at each station so equal (y, z) coordinates at different x values stay distinct.
         cmap = {}
         layer = {}
         for k in domains:
@@ -235,6 +246,8 @@ def build_h8_mesh(bridge, *, nx: int, nu: int, nv: int, loaded_edges) -> H8Mesh:
             for iv in range(nv+1):
                 for iu in range(nu+1):
                     yz = _q4_point(V, iu/nu, iv/nv)
+                    # Rounding identifies a candidate node. The distance check below guards against
+                    # merging distinct points that fall into the same bin.
                     key = tuple(int(round(float(q)/tol)) for q in yz)
                     if key not in cmap:
                         cmap[key] = len(vertices)
@@ -245,6 +258,8 @@ def build_h8_mesh(bridge, *, nx: int, nu: int, nv: int, loaded_edges) -> H8Mesh:
                             raise ValueError("CSF mesh node hash collision; refine the geometric tolerance")
                     grid[iv,iu] = cmap[key]
             layer[k] = grid
+        # Adjacent polygons may traverse the interface in opposite directions.
+        # Compare node IDs as sets to detect unmatched subdivisions in either direction.
         for k,ek,j,ej in shared:
             a = set(map(int,_edge_nodes(layer[k],ek)))
             b = set(map(int,_edge_nodes(layer[j],ej)))
@@ -262,6 +277,7 @@ def build_h8_mesh(bridge, *, nx: int, nu: int, nv: int, loaded_edges) -> H8Mesh:
             g0,g1=layers[ix][k],layers[ix+1][k]
             for iv in range(nv):
                 for iu in range(nu):
+                    # The three local brick axes follow x, u and v, in that order.
                     elements.append((
                         g0[iv,iu],g1[iv,iu],g1[iv,iu+1],g0[iv,iu+1],
                         g0[iv+1,iu],g1[iv+1,iu],g1[iv+1,iu+1],g0[iv+1,iu+1],
@@ -295,6 +311,7 @@ def build_h8_mesh(bridge, *, nx: int, nu: int, nv: int, loaded_edges) -> H8Mesh:
     for e in elems:
         for local in ((0,1,2,3),(4,5,6,7),(0,1,5,4),
                       (1,2,6,5),(2,3,7,6),(3,0,4,7)):
+            # Sorting gives both owners of an internal face the same key.
             face_counts[tuple(sorted(int(e[i]) for i in local))]+=1
     for face in faces:
         appearances=face_counts[tuple(sorted(map(int,face)))]
@@ -347,16 +364,21 @@ def assemble_surface_forces(mesh: H8Mesh, *, axial_gauss: int, edge_gauss: int,
             for b,wb in zip(gt,wt):
                 N,Na,Nb = _q4_surface_values(float(a),float(b))
                 point = N @ xyz
+                # The tangent cross product gives the oriented area vector. Its magnitude measures
+                # the physical area, while its absolute z component measures the projection onto xy.
                 cross = np.cross(Na @ xyz, Nb @ xyz)
                 jac = (np.linalg.norm(cross) if measure == 'actual' else abs(cross[2]))
                 pz = float(traction_z(float(amplitude), float(point[0])))
                 if not np.isfinite(pz) or not np.isfinite(jac):
                     raise ValueError('Nonfinite surface traction or Jacobian')
                 dforce=np.array([0.0,0.0,pz*jac*float(wa*wb)])
+                # Use the same shape functions for geometry and force distribution so the
+                # nodal forces preserve the moment of this quadrature contribution.
                 for j,nid in enumerate(face):
                     nodal[nid]+=N[j]*dforce
                 direct_force+=dforce
                 direct_moment+=np.cross(point,dforce)
+    # Compare the assembled loads with the integrals accumulated before distribution.
     if not np.allclose(nodal.sum(axis=0),direct_force,rtol=2e-12,atol=1e-7):
         raise RuntimeError('Surface load integration loses resultant force')
     moments=np.cross(mesh.nodes,nodal).sum(axis=0)
@@ -406,6 +428,7 @@ def assemble_line_forces(mesh: H8Mesh, *, lines, line_intensity, axial_gauss: in
                 or not np.isfinite(amplitude)):
             raise ValueError('Nonfinite or invalid physical line descriptor')
         ids=[]
+        # Follow the prescribed straight line through the mesh, one section at a time.
         for x,candidates in zip(xs,nodes_at_x):
             alpha=(float(x)-x0)/length
             yz=(1.0-alpha)*start+alpha*end
@@ -418,10 +441,13 @@ def assemble_line_forces(mesh: H8Mesh, *, lines, line_intensity, axial_gauss: in
                     f'matches={len(matches)}')
             ids.append(int(matches[0]))
         ids=np.asarray(ids,dtype=np.int64)
+        # Matching the endpoints alone could connect nodes across a cell diagonal.
         for left,right in zip(ids[:-1],ids[1:]):
             if tuple(sorted((int(left),int(right)))) not in longitudinal_edges:
                 raise ValueError('Physical line trajectory is not a continuous H8 longitudinal edge')
         for i,(left,right) in enumerate(zip(ids[:-1],ids[1:])):
+            # The intensity is specified per unit x. Half the axial span maps the Gauss
+            # weights from [-1, 1] to this interval, even when the edge is inclined.
             xa,xb=float(xs[i]),float(xs[i+1]); dx=(xb-xa)*0.5
             for g,w in zip(gauss,weights):
                 t=0.5*(1.0+float(g)); x=xa+t*(xb-xa)
@@ -496,6 +522,8 @@ def geometric_h8_centroid(xyz: np.ndarray) -> tuple[np.ndarray, float]:
             for t, wt in zip(gauss, weights):
                 N, dN = _h8_shape_and_gradients(r, q, t)
                 jac = xyz.T @ dN
+                # The determinant converts a reference volume into physical volume. In a tapered
+                # brick, larger sections contribute more to the first moment.
                 dv = float(np.linalg.det(jac)) * wr * wq * wt
                 if not np.isfinite(dv) or dv <= 0.0:
                     raise ValueError('Invalid H8 Jacobian during geometric centroid integration')
@@ -540,6 +568,7 @@ def _opensees_material_from_csf_state(state, C: np.ndarray, *, element_id: int):
         if not np.isclose(G, solver_shear, rtol=2e-9, atol=1e-8):
             raise ValueError(f'CSF E, G and nu are incompatible with {name} in element {element_id}')
 
+    # Compare the full matrix so unsupported coupling terms cannot silently disappear.
     scale = max(1.0, float(np.max(np.abs(C))))
     if not np.allclose(C, expected, rtol=2e-9, atol=2e-10 * scale):
         raise NotImplementedError(
@@ -572,6 +601,7 @@ def evaluate_materials(bridge: CSFCUFModelBridge, mesh: H8Mesh):
         # Query the physical state and constitutive law at the same point.
         state = bridge.domain_state(x, domain_id)
         E[i], G[i] = state.E, state.G
+        # Keep a missing Poisson ratio distinguishable from an explicitly supplied zero.
         nu[i] = np.nan if state.poisson is None else state.poisson
         C = bridge.constitutive_provider.matrix(x=x, domain_id=domain_id, y=y, z=z)
         definitions.append(_opensees_material_from_csf_state(state, C, element_id=i + 1))
@@ -593,6 +623,7 @@ def capture_native_stdbrick_stresses(ops, element_count: int) -> np.ndarray:
                 f'OpenSees stdBrick {element_id}: expected 48 finite native '
                 f'Gauss stress values, received {raw.size}'
             )
+        # Keep the native order of the eight Gauss points and six components per point.
         result[element_id - 1] = raw.reshape(8, 6)
     return result
 
@@ -608,11 +639,13 @@ class BoundaryPlan:
 
 def _inverse_q4(vertices, point, tol):
     """Find natural coordinates of a physical point in a convex Q4 mesh cell."""
+    # Start Newton iteration at the center of the reference square.
     a = b = 0.0
     for _ in range(24):
         N, Na, Nb = _q4_surface_values(a,b)
         err = N @ vertices - point
         if np.linalg.norm(err) <= tol:
+            # A converged inverse can lie outside the cell. Accept only points in the reference square.
             if max(abs(a), abs(b)) <= 1.0 + 1e-8:
                 return N
             return None
@@ -651,6 +684,8 @@ def axial_gauge_weights(mesh: H8Mesh, point, *, gauss_order=8):
             raise ValueError('Missing H8 cells in longitudinal interval')
         for qi,wi in zip(q,w):
             t=(1.0+qi)/2.0
+            # Slice the bricks at this axial quadrature point. Bounding boxes cheaply
+            # exclude cells before the inverse bilinear map tests the remaining candidates.
             V=(1-t)*X[ids[:,None],il[None,:],1:]+t*X[ids[:,None],ir[None,:],1:]
             candidates=np.flatnonzero(np.all(point >= V.min(axis=1)-tol,axis=1)&
                                       np.all(point <= V.max(axis=1)+tol,axis=1))
@@ -660,6 +695,8 @@ def axial_gauge_weights(mesh: H8Mesh, point, *, gauss_order=8):
                 if N is None:
                     continue
                 conn=mesh.elements[ids[i]]
+                # Divide by the total length to compute a mean displacement along the gauge line.
+                # Split each section weight between the two stations using axial interpolation.
                 factor=wi*(hi-lo)/(2*length)
                 weights[conn[il]]+=factor*(1-t)*N
                 weights[conn[ir]]+=factor*t*N
@@ -667,6 +704,7 @@ def axial_gauge_weights(mesh: H8Mesh, point, *, gauss_order=8):
                 break  # field is continuous on a conforming shared edge
             if not found:
                 raise ValueError(f'Axial gauge point {point.tolist()} outside discrete section at x={lo+t*(hi-lo):g}')
+    # A uniform unit displacement must produce a unit mean for any mesh density.
     if not np.isclose(weights.sum(),1.0,rtol=1e-10,atol=1e-12):
         raise RuntimeError('Axial gauge weights do not preserve a rigid translation')
     return weights
@@ -684,6 +722,8 @@ def build_boundary_plan(mesh, boundary):
         fixity[np.r_[mesh.end0_nodes,mesh.end1_nodes],1:]=True
         point=np.asarray(boundary['axial_gauge_point'],dtype=float)
         weights=axial_gauge_weights(mesh,point)
+        # Temporarily pin one axial degree of freedom. After the solve, a uniform
+        # shift sets the weighted mean axial displacement to zero.
         anchor=int(np.argmax(weights))
         fixity[anchor,0]=True  # removes only the rigid axial translation
         return BoundaryPlan('transverse_end_supports_axial_gauge',fixity,weights,point,anchor)
@@ -697,6 +737,7 @@ def load_physical_problem(case_yaml):
     unified=case.problem_adapter_path
     load_ref=case.problem_load_adapter_path
     constraint_ref=case.problem_constraint_adapter_path
+    # A unified adapter supplies both roles. Split adapters must be provided as a pair.
     if unified is not None:
         if load_ref is not None or constraint_ref is not None:
             raise ValueError('Conflicting unified and split problem adapter references')
@@ -745,6 +786,7 @@ def resolve_physical_contract(bridge,load,constraint):
         raise TypeError('Surface adapter must expose physical_surface_tractions()')
     if law is None and type(load).__name__=='VerticalFaceTractions':
         law='projected_xy_vertical_global_z'  # original composite adapter contract
+    # Pair each traction law with the area measure used to define its amplitude.
     if law=='actual_surface_halfwave_global_z':
         callback=getattr(load,'physical_traction_z',None)
         if not callable(callback):
@@ -777,6 +819,7 @@ def solve_opensees(mesh: H8Mesh, material_definitions, nodal_loads: np.ndarray, 
         ops.node(idx, float(x), float(y), float(z))
     tags = {}
     mat = np.empty(len(mesh.elements), dtype=np.int64)
+    # Reuse material tags only when the model name and all solver parameters match.
     for i, (name, args) in enumerate(material_definitions):
         key = (name, *map(float, args))
         if key not in tags:
@@ -784,6 +827,7 @@ def solve_opensees(mesh: H8Mesh, material_definitions, nodal_loads: np.ndarray, 
             tags[key] = tag
             ops.nDMaterial(name, tag, *map(float, args))
         mat[i] = tags[key]
+    # Convert zero-based mesh connectivity to the one-based node tags created above.
     for eid, (conn, tag) in enumerate(zip(mesh.elements, mat), start=1):
         ops.element('stdBrick', eid, *[int(a) + 1 for a in conn], int(tag))
     support_nodes=np.flatnonzero(boundary.fixity.any(axis=1))
@@ -807,6 +851,7 @@ def solve_opensees(mesh: H8Mesh, material_definitions, nodal_loads: np.ndarray, 
         ops.analysis('Static')
     configure('Mumps')
     status = ops.analyze(1)
+    # Retry with a pivoting sparse solver if the first analysis returns a failure code.
     if status != 0:
         configure('SparseGeneral')
         status = ops.analyze(1)
@@ -821,6 +866,7 @@ def solve_opensees(mesh: H8Mesh, material_definitions, nodal_loads: np.ndarray, 
     if boundary.gauge_anchor>=0:
         shift=float(boundary.gauge_weights @ u[:,0])
         u[:,0]-=shift  # pure translation, so strain and native stresses are unchanged
+        # A significant axial reaction would mean the temporary pin carries physical load.
         anchor_reaction=reactions[np.where(support_nodes==boundary.gauge_anchor)[0][0],0]
         if abs(anchor_reaction)>1e-7*max(1.0,float(np.sum(np.abs(nodal_loads)))):
             raise RuntimeError(f'Nonzero artificial axial anchor reaction: {anchor_reaction:g} N')
@@ -842,6 +888,7 @@ def run(case_yaml: str|Path, output: str|Path, *, nx:int, nu:int, nv:int,
     E,G,nu_el,centroids,volumes,material_definitions,matrices=evaluate_materials(bridge,mesh)
     plan=build_boundary_plan(mesh,boundary)
     support_nodes=np.flatnonzero(plan.fixity.any(axis=1))
+    # Keep the same checkpoint keys for both load types. Surface cases retain empty line arrays.
     line_info={'node_ids':np.empty((0,0),dtype=np.int64),
                'start_yz':np.empty((0,2),dtype=float),
                'end_yz':np.empty((0,2),dtype=float),
@@ -862,6 +909,7 @@ def run(case_yaml: str|Path, output: str|Path, *, nx:int, nu:int, nv:int,
           f'CSF interface pairs={mesh.shared_interface_pairs}',flush=True)
     print(f'[FEM3D] F={force} N; M={moment} Nmm; constrained DOFs={plan.fixity.sum()}',flush=True)
     if mesh_only:
+        # Empty result arrays distinguish a skipped solve from a solved case with zero response.
         displacement=np.empty((0,3),dtype=float)
         material_tags=np.full(len(mesh.elements),-1,dtype=np.int64)
         support_reactions=np.empty((0,3),dtype=float)
@@ -873,12 +921,15 @@ def run(case_yaml: str|Path, output: str|Path, *, nx:int, nu:int, nv:int,
         if not np.all(np.isfinite(displacement)):
             raise RuntimeError('OpenSees returned a non-finite displacement field')
         gauge_residual=(float(plan.gauge_weights @ displacement[:,0]) if plan.gauge_anchor>=0 else np.nan)
+    # Take reaction moments about the same origin used during load assembly.
     reaction_force = support_reactions.sum(axis=0)
     reaction_moment = (np.cross(mesh.nodes[support_nodes], support_reactions).sum(axis=0)
                        if not mesh_only else np.zeros(3))
     output=Path(output)
     output.parent.mkdir(parents=True,exist_ok=True)
     names = [d['s0_name'] for d in section_provider.inspect_section_entities(x0)]
+    # Store the mesh, material samples and applied loads alongside the solution
+    # so the balance checks can be repeated from the checkpoint.
     np.savez_compressed(
         output,
         nodes=mesh.nodes,elements=mesh.elements,
