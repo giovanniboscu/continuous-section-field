@@ -1,4 +1,4 @@
-# Prismatic I-section, 15-domain L9 — reproducibility of the CSF–CUF / FEM3D comparison
+# Prismatic I-section, 15-domain L9 - reproducibility of the CSF–CUF / FEM3D comparison
 
 **Benchmark:** constant-section, homogeneous I-beam under half-wave bending and torsion (Carrera–Giunta, Tables 9 and 10, `l/a = 10`)  
 **Primary CSF–CUF cases:** `cases/case_bending.yaml` and `cases/case_torsion.yaml`  
@@ -6,7 +6,7 @@
 **Working directory:** `cuf/I-Shape_benchmarks/I-Shape_prismatic_constant`  
 **Units:** mm, N, MPa  
 
-> **Reproducibility prerequisite — read before running:** the OpenSees FEM3D solution **must already have been calculated** during the independent mesh-convergence campaign. This guide **does not execute FEM3D**. It reads the saved `solution.npz` checkpoints and compares their physical displacement maxima with the corresponding CSF–CUF solutions. In particular, do not substitute the *tapered* `results/reproduction/fem_torsion/T2/solution.npz`: it is a different physical problem.
+> **Reproducibility prerequisite - read before running:** the OpenSees FEM3D solution **must already have been calculated** during the independent mesh-convergence campaign. This guide **does not execute FEM3D**. It reads the saved `solution.npz` checkpoints and compares their physical displacement maxima with the corresponding CSF–CUF solutions. In particular, do not substitute the *tapered* `results/reproduction/fem_torsion/T2/solution.npz`: it is a different physical problem.
 
 ## 1. Scientific reference and scope
 
@@ -60,7 +60,7 @@ The CSF section is **prismatic**: the polygon coordinates and material propertie
 
 The solver coordinates are `(x,y,z)`, where **`x` is the beam axis**, `y` is the flange-width direction and `z` is the section-height direction. Thus the physical section occupies approximately `-b/2 <= y <= b/2` and `-75 <= z <= +75` mm, with the web between `z = -50` and `z = +50` mm and web width `25` mm. The paper instead calls the beam-axis coordinate `z`; coordinate labels must therefore be converted before comparison (§7).
 
-### Text figure 1 — fixed physical section, not to scale
+### Text figure 1 - fixed physical section, not to scale
 
 ```text
                       solver z (section height)
@@ -92,7 +92,7 @@ The distinction is between **physical geometry** and **numerical approximation**
 2. **CSF geometric model:** the *same* I-shaped physical area is described by a collection of CSF polygons. Interfaces are internal: they do not represent gaps, joints, or changes of material.
 3. **Present L9 approximation:** the section is partitioned into **15 non-overlapping Q4 geometric domains**: **six in the upper flange, three in the web, and six in the lower flange**. Each domain carries a local **nine-node Lagrange (`lagrangeL9`) transverse approximation**, with an isoparametric Q4 geometry description and shared kinematic connectivity at interfaces.
 
-### Text figure 2 — actual 15-domain sectional subdivision (not to scale)
+### Text figure 2 - actual 15-domain sectional subdivision (not to scale)
 
 The following text figure follows the **z-levels and polygon groups** in
 [`model_cuf_prism_p15.yaml`](../I-Shape_convergence_study/models/model_cuf_prism_p15.yaml).
@@ -129,7 +129,7 @@ three physical regions are subdivided. The figure is a textual schematic,
 not a replacement for the polygon coordinates in the YAML. In particular,
 the interface lines are numerical-domain boundaries, not physical joints.
 
-### Text figure 3 — one local L9 element
+### Text figure 3 - one local L9 element
 
 ```text
                eta = +1
@@ -186,7 +186,7 @@ These are **longitudinal** discretization parameters. The `L9` label refers to t
 
 The longitudinal `h/p` tests were carried out separately, comparing the same **60 sampled displacement components** in each refinement. Both direct refinements of the selected torsion case `(12,10)` (toward `(13,10)` and `(12,11)`) satisfied the recorded 0.1% displacement stability tolerance. This guide uses the selected settings, **not an exploratory sweep**.
 
-## 6. FEM3D reference already calculated — mandatory prerequisite
+## 6. FEM3D reference already calculated - mandatory prerequisite
 
 The **two prismatic OpenSees results must already exist**. Both refer to the same constant-section, 15-domain homogeneous geometry, but to their respective physical loading problems:
 
@@ -241,7 +241,7 @@ Activate the repository's existing Python environment, then enter the benchmark 
 cd cuf/I-Shape_benchmarks/I-Shape_prismatic_constant
 ```
 
-### Step 1 — check that both already-computed FEM3D checkpoints exist
+### Step 1 - check that both already-computed FEM3D checkpoints exist
 
 ```bash
 test -s ../I-Shape_convergence_study/results/reproduction/fem_prismatic/bending/B2/solution.npz
@@ -250,7 +250,7 @@ test -s ../I-Shape_convergence_study/results/reproduction/fem_prismatic/torsion/
 
 Both commands return zero exit status without printing output if the files exist and are nonempty. The saved OpenSees status and provenance are checked when the post-processor reads each NPZ. **Do not substitute** `results/reproduction/fem_torsion/T2/solution.npz`: that separate checkpoint refers to the tapered case.
 
-### Step 2 — reproduce the two CSF–CUF L9 solutions
+### Step 2 - reproduce the two CSF–CUF L9 solutions
 
 Run from `I-Shape_prismatic_constant/`:
 
@@ -268,9 +268,9 @@ output/prismatic_torsion_12_10/table10_style_eq1.txt
 
 Both cases also produce their other configured equilibration variants (`eq2`, `eq3`). Those variants solve the same physical problem and are **not** transverse or longitudinal mesh refinements.
 
-### Step 3 — post-process the saved FEM3D checkpoints (no OpenSees run)
+### Step 3 - post-process the saved FEM3D checkpoints (no OpenSees run)
 
-**Table 9 — bending (B2):**
+**Table 9 - bending (B2):**
 
 ```bash
 python3 ../tools/fem_carrera_tables.py \
@@ -282,7 +282,7 @@ python3 ../tools/fem_carrera_tables.py \
 cat output/prismatic_bending_5_8/fem3d_table9_B2.txt
 ```
 
-**Table 10 — torsion (T2):**
+**Table 10 - torsion (T2):**
 
 ```bash
 python3 ../tools/fem_carrera_tables.py \
@@ -296,7 +296,7 @@ cat output/prismatic_torsion_12_10/fem3d_table10_T2.txt
 
 Both invocations deliberately use the **same argument structure**: saved FEM3D checkpoint, matching prismatic model YAML, matching physical problem YAML, and redirected text report. The `--model` and `--problem` arguments replace only the stored source-file paths used to calculate the Carrera normalizations and extrema criteria; the mesh and displacement arrays still come from the specified NPZ. The script checks `status=solved_opensees`, reads `nodes` and `displacement`, and does **not** assemble or solve any FEM3D system.
 
-### Step 4 — compare maxima and locations
+### Step 4 - compare maxima and locations
 
 For bending, compare `output/prismatic_bending_5_8/table9_style_eq1.txt` with `output/prismatic_bending_5_8/fem3d_table9_B2.txt`. For torsion, compare `output/prismatic_torsion_12_10/table10_style_eq1.txt` with `output/prismatic_torsion_12_10/fem3d_table10_T2.txt`. Each pair uses the same physical geometry, matching load case, corresponding paper axes, and Table 9/10 normalization. The recorded values are presented next.
 
@@ -332,7 +332,7 @@ The same **fixed physical geometry and homogeneous material** are used in the be
 
 The recorded FEM3D B2 mesh is `nx=320, nu=4, nv=4`. Its selection also followed the separate FEM convergence campaign. The **complete, explicit bending commands** are given in §8, Step 3; no new OpenSees calculation is needed. The bending report applies Table 9 normalization, not the torsion-specific Table 10 normalization.
 
-### Recorded Table 9 maxima — bending, prismatic constant section
+### Recorded Table 9 maxima - bending, prismatic constant section
 
 The output in `output/prismatic_bending_5_8/table9_style_eq1.txt` and the
 previously computed `B2/solution.npz` give:
