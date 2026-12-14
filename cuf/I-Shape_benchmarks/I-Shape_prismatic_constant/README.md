@@ -433,11 +433,12 @@ previously computed `B2/solution.npz` give:
 The two independently computed displacement fields also locate corresponding
 extrema at the same or symmetry-reflected points:
 
+
 | Criterion | CSF–CUF L9 location (x,y,z), mm | FEM3D B2 location (x,y,z), mm |
 |---|---|---|
-| `max u_x*` | `(500, −33.333, −50)` | `(500, +33.333, −50)` |
-| `max|u_y*|` | `(500, −33.333, −75)` | `(500, −33.333, −75)` |
-| `max u_z*` | `(0, 0, +75)` | `(0, 0, +75)` |
+| $\max u_x^*$ | (500, −33.333, −50) | (500, +33.333, −50) |
+| $\max\lvert u_y^*\rvert$ | (500, −33.333, −75) | (500, −33.333, −75) |
+| $\max u_z^*$ | (0, 0, +75) | (0, 0, +75) |
 
 In the first row the y coordinates are mirror images on the symmetric I-section.
 These are maxima of **different** components evaluated separately. The FEM
