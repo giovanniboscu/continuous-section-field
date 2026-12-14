@@ -1,23 +1,11 @@
 # Carrera & Giunta Tables 9-10 - Reproducibility
 
-This directory contains the files required to reproduce the CSF-CUF numerical validation against the prismatic I-shaped beam results reported by Carrera and Giunta (2010), Tables 9 and 10.
+This reproduction uses a **Maclaurin transverse expansion combined with Lagrange longitudinal shape functions**, rather than the Navier longitudinal shape functions adopted in the companion [Maclaurin–Navier reproducibility](README_maclaurin_navier_reproducibility.md).
 
-The validation covers:
+Both approaches use the same transverse Maclaurin basis; the distinction lies exclusively in the **longitudinal approximation**.
 
-* **Table 9** - bending;
-* **Table 10** - torsion;
-* increasing CUF transverse expansion orders;
-* comparison with the published Carrera-Giunta CUF results.
+The validation is organized through separate model, problem and CUF case definitions.
 
-The complete description of the benchmark, formulation, numerical model and validation results is provided in:
-
-```text
-docs/model/csf_cuf_numerical_validation_carrera_giunta.md
-```
-
-This README is intentionally focused on **reproducing the numerical results** from a clean repository checkout.
-
-**Note:** For the Maclaurin \(N=1\) cases, the CSF–CUF implementation does not apply the Poisson-locking constitutive correction adopted by Carrera and Giunta (2010).
 
 ---
 
