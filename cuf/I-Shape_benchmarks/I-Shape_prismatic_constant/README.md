@@ -205,13 +205,13 @@ Do **not** run `fem_driver.py`, `run_all_convergence.sh`, or any other OpenSees 
 
 The source paper uses `(x_paper, y_paper)` across the section and `z_paper` along the beam. In this implementation, `x_solver` is longitudinal and `(y_solver,z_solver)` are transverse. The post-processing follows the established displacement-component conversion:
 
-$$
+```math
 \begin{aligned}
-u_{x,\mathrm{paper}} &= -u_{z,\mathrm{solver}},\\
-u_{y,\mathrm{paper}} &= u_{y,\mathrm{solver}},\\
-u_{z,\mathrm{paper}} &= u_{x,\mathrm{solver}}.
+u_{x,\mathrm{paper}} &= -u_{z,\mathrm{solver}} \\
+u_{y,\mathrm{paper}} &= u_{y,\mathrm{solver}} \\
+u_{z,\mathrm{paper}} &= u_{x,\mathrm{solver}}
 \end{aligned}
-$$
+```
 
 Here the three expressions are **displacement components**, not a change to the physical solution. **The sign of the first component must be retained**: the torsion Table 10 report uses `max_abs` for the first two components, but the bending Table 9 report uses the **signed `max`** for the first component, as defined in the output adapter. The report criteria are not interchangeable.
 
