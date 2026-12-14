@@ -1,0 +1,32 @@
+TABLE 9 - CSF-CUF
+=================
+
+GLOBAL MAXIMUM DISPLACEMENTS - PAPER FORMAT
+-------------------------------------------
+model                10 |u_x*|         10^3 |u_y*|         10^2 u_z*
+CSF-CUF               4.056745            3.082206          8.746262
+
+LOCATIONS OF GLOBAL MAXIMA
+---------------------------
+component   criterion                x           y           z
+ux          max                500.000     -33.333     -50.000
+uy          max_abs            500.000     -33.333     -75.000
+uz          max                  0.000      -0.000      75.000
+
+COMMANDED SECTIONS
+------------------
+x/L = 0.000, 0.500
+
+SECTION x/L = 0.000   x = 0.000
+------------------------------------------------------
+component   criterion      scaled displacement           y           z
+ux          max                       0.000000     -33.333      62.500
+uy          max_abs                   0.000000     -33.333      62.500
+uz          max                       8.746262      -0.000      75.000
+
+SECTION x/L = 0.500   x = 500.000
+------------------------------------------------------
+component   criterion      scaled displacement           y           z
+ux          max                       4.056745     -33.333     -50.000
+uy          max_abs                   3.082206     -33.333     -75.000
+uz          max                       0.000000      33.333      70.241

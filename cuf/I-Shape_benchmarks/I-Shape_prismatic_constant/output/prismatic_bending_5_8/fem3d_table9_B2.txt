@@ -1,0 +1,21 @@
+
+TABLE 9 - FEM3D OPENSees H8 - BENDING
+=============================================================================
+Checkpoint: /home/giovanni/temp4/continuous-section-field/cuf/I-Shape_benchmarks/I-Shape_convergence_study/results/reproduction/fem_prismatic/bending/B2/solution.npz
+Model:      ../I-Shape_convergence_study/models/model_cuf_prism_p15.yaml
+Problem:    ../I-Shape_convergence_study/problems/bending_prism_problem.yaml
+Mesh:       nx=320, nu=4, nv=4; nodes=92769
+Paper axes: ux=-u_z(FEM), uy=u_y(FEM), uz=u_x(FEM)
+
+model                  10 |u_x*|         10^3 |u_y*|           10^2 u_z*
+FEM3D                   4.055969            3.077655            8.743421
+
+GLOBAL MAXIMA: NODAL LOCATIONS (mm)
+component   criterion        node_id            x            y            z
+ux          max                46529      500.000       33.333      -50.000
+uy          max_abs            46371      500.000      -33.333      -75.000
+uz          max                   43        0.000        0.000       75.000
+
+Three decimals:
+FEM3D                      4.056               3.078               8.743
+=============================================================================

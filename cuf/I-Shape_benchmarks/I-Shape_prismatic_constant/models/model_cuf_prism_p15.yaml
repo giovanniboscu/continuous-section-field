@@ -1,0 +1,122 @@
+# Prismatic CSF double-T section: S1 reuses all S0 polygons and material weights.
+# Longitudinal stations: S0 at 0 mm, S1 at 1000 mm.
+# 15 L9 domains: 6 top flange, 3 web, 6 bottom flange.
+# Preserve original bottom_flange_* names and vertex order: edge_start_point_id=0
+# remains the exterior bottom surface for the bending load.
+# Uniform material: E=71700 MPa, nu=0.3. Units: mm, N, MPa.
+# The YAML anchor/alias keeps the physical sections identical without duplication.
+
+CSF:
+  sections:
+    S0:
+      z: 0.0
+      polygons: &prismatic_polygons
+      - name: top_flange_left
+        weight: 71700.0
+        vertices:
+        - [-33.3333333333333, 62.5]
+        - [-12.5, 62.5]
+        - [-12.5, 75]
+        - [-33.3333333333333, 75]
+      - name: top_flange_center
+        weight: 71700.0
+        vertices:
+        - [-12.5, 62.5]
+        - [12.5, 62.5]
+        - [12.5, 75]
+        - [-12.5, 75]
+      - name: top_flange_right
+        weight: 71700.0
+        vertices:
+        - [12.5, 62.5]
+        - [33.3333333333333, 62.5]
+        - [33.3333333333333, 75]
+        - [12.5, 75]
+      - name: web_bottom
+        weight: 71700.0
+        vertices:
+        - [-12.5, -50]
+        - [12.5, -50]
+        - [12.5, -16.666666666666668]
+        - [-12.5, -16.666666666666668]
+      - name: web_middle
+        weight: 71700.0
+        vertices:
+        - [-12.5, -16.666666666666668]
+        - [12.5, -16.666666666666668]
+        - [12.5, 16.666666666666668]
+        - [-12.5, 16.666666666666668]
+      - name: web_top
+        weight: 71700.0
+        vertices:
+        - [-12.5, 16.666666666666668]
+        - [12.5, 16.666666666666668]
+        - [12.5, 50]
+        - [-12.5, 50]
+      - name: bottom_flange_left
+        weight: 71700.0
+        vertices:
+        - [-33.3333333333333, -75]
+        - [-12.5, -75]
+        - [-12.5, -62.5]
+        - [-33.3333333333333, -62.5]
+      - name: bottom_flange_center
+        weight: 71700.0
+        vertices:
+        - [-12.5, -75]
+        - [12.5, -75]
+        - [12.5, -62.5]
+        - [-12.5, -62.5]
+      - name: bottom_flange_right
+        weight: 71700.0
+        vertices:
+        - [12.5, -75]
+        - [33.3333333333333, -75]
+        - [33.3333333333333, -62.5]
+        - [12.5, -62.5]
+      - name: top_flange_left_inner
+        weight: 71700.0
+        vertices:
+        - [-33.3333333333333, 50]
+        - [-12.5, 50]
+        - [-12.5, 62.5]
+        - [-33.3333333333333, 62.5]
+      - name: top_flange_center_inner
+        weight: 71700.0
+        vertices:
+        - [-12.5, 50]
+        - [12.5, 50]
+        - [12.5, 62.5]
+        - [-12.5, 62.5]
+      - name: top_flange_right_inner
+        weight: 71700.0
+        vertices:
+        - [12.5, 50]
+        - [33.3333333333333, 50]
+        - [33.3333333333333, 62.5]
+        - [12.5, 62.5]
+      - name: bottom_flange_left_inner
+        weight: 71700.0
+        vertices:
+        - [-33.3333333333333, -62.5]
+        - [-12.5, -62.5]
+        - [-12.5, -50]
+        - [-33.3333333333333, -50]
+      - name: bottom_flange_center_inner
+        weight: 71700.0
+        vertices:
+        - [-12.5, -62.5]
+        - [12.5, -62.5]
+        - [12.5, -50]
+        - [-12.5, -50]
+      - name: bottom_flange_right_inner
+        weight: 71700.0
+        vertices:
+        - [12.5, -62.5]
+        - [33.3333333333333, -62.5]
+        - [33.3333333333333, -50]
+        - [12.5, -50]
+    S1:
+      z: 1000
+      polygons: *prismatic_polygons
+  shear_weight_laws: [iso(0.3)]
