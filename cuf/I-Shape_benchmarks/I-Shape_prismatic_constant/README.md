@@ -263,8 +263,86 @@ The Table 9 and Table 10 results discussed below are the existing equilibrium-1 
 
 ```text
 output/prismatic_bending_5_8/table9_style_eq1.txt
+cat output/prismatic_bending_5_8/table9_style_eq1.txt
+TABLE 9 - CSF-CUF
+=================
+
+GLOBAL MAXIMUM DISPLACEMENTS - PAPER FORMAT
+-------------------------------------------
+model                10 |u_x*|         10^3 |u_y*|         10^2 u_z*
+CSF-CUF               4.056744            3.082206          8.746262
+
+LOCATIONS OF GLOBAL MAXIMA
+---------------------------
+component   criterion                x           y           z
+ux          max                500.000     -33.333     -50.000
+uy          max_abs            500.000     -33.333     -75.000
+uz          max                  0.000      -0.000      75.000
+
+COMMANDED SECTIONS
+------------------
+x/L = 0.000, 0.500
+
+SECTION x/L = 0.000   x = 0.000
+------------------------------------------------------
+component   criterion      scaled displacement           y           z
+ux          max                       0.000000      -2.439      56.509
+uy          max_abs                   0.000000      24.735     -65.410
+uz          max                       8.746262      -0.000      75.000
+
+SECTION x/L = 0.500   x = 500.000
+------------------------------------------------------
+component   criterion      scaled displacement           y           z
+ux          max                       4.056744     -33.333     -50.000
+uy          max_abs                   3.082206     -33.333     -75.000
+uz          max                       0.000000     -33.333     -50.000
+
+
 output/prismatic_torsion_12_10/table10_style_eq1.txt
+
+ cat output/prismatic_torsion_12_10/table10_style_eq1.txt
+TABLE 10 - CSF-CUF
+==================
+
+GLOBAL MAXIMUM DISPLACEMENTS - PAPER FORMAT
+-------------------------------------------
+model                10 |u_x*|           10 |u_y*|         10^2 u_z*
+CSF-CUF               2.335909            5.058391          4.804053
+
+LOCATIONS OF GLOBAL MAXIMA
+---------------------------
+component   criterion                x           y           z
+ux          max_abs            500.000      33.333     -75.000
+uy          max_abs            500.000      33.333     -75.000
+uz          max                  0.000      33.333     -50.000
+
+COMMANDED SECTIONS
+------------------
+x/L = 0.000, 0.500
+
+SECTION x/L = 0.000   x = 0.000
+------------------------------------------------------
+component   criterion      scaled displacement           y           z
+ux          max_abs                   0.000000     -33.333      75.000
+uy          max_abs                   0.000000      33.333     -75.000
+uz          max                       4.804053      33.333     -50.000
+
+SECTION x/L = 0.500   x = 500.000
+------------------------------------------------------
+component   criterion      scaled displacement           y           z
+ux          max_abs                   2.335909      33.333     -75.000
+uy          max_abs                   5.058391      33.333     -75.000
+uz          max                       0.000000      33.333      50.000
+
+
 ```
+
+
+```text
+```
+
+
+
 
 Both cases also produce their other configured equilibration variants (`eq2`, `eq3`). Those variants solve the same physical problem and are **not** transverse or longitudinal mesh refinements.
 
