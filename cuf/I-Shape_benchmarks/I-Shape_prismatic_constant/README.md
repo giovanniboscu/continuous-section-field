@@ -225,9 +225,11 @@ $$
 
 where `P_T` denotes the torsional load-amplitude parameter defined in the physical problem YAML. The reported Table 10 columns are
 
-$$
-10\max|u_x^*|,\qquad 10\max|u_y^*|,\qquad 10^2\max u_z^*.
-$$
+```math
+10\max|u_x^*|,\qquad
+10\max|u_y^*|,\qquad
+10^2\max u_z^*
+```
 
 These are **three different component-wise global extrema**, not necessarily values of the three components at a single point. In Table 10 the first two criteria are `max_abs` and the third is signed `max`. The bending (Table 9) adapter instead uses its own surface-load factor and multipliers `10`, `10^3`, `10^2`, with the criteria **signed `max` for the first component, `max_abs` for the second, and signed `max` for the third**.
 
