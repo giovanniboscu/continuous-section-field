@@ -77,7 +77,7 @@ The solver coordinates are `(x,y,z)`, where **`x` is the beam axis**, `y` is the
                 |        BOTTOM FLANGE           |   thickness s1 = 25
                 +--------------------------------+   z = -75 mm
        y = -b/2                                       y = +b/2
-                  <------ b = 66.6667 mm ------>
+                <--------- b = 66.6667 mm ------->
 
      The same section exists at x = 0 and x = l = 1000 mm.
 ```
