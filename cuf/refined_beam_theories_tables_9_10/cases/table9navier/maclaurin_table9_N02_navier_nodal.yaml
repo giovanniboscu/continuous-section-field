@@ -16,7 +16,7 @@ longitudinal:
   method: finite_element
   elements: 1
   basis: navier_nodal
-  order: 6
+  order: 2
   gauss_order: 30
 
 section_integration:
@@ -25,19 +25,9 @@ section_integration:
 
 solver:
   equilibration:
-    iterations: 4
-
-sampling:
-  stations:
-    - 0.00
-    - 0.25
-    - 0.50
-    - 0.75
-    - 1.00
-  displacement_samples: 201
-  stress_grid: 31
+    iterations: [1,2,3]
 
 output:
-  adapter: ../../validation/carrera_post.py
+  adapter: csf.cuf.adapters.output.carrera_post
   directory: ../../output/taper00_prismatic/table9_N2_navier_nodal
 
