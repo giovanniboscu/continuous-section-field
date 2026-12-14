@@ -46,5 +46,4 @@ CSF-CUF source: table10_style_eq3.txt; rounding to 3 decimals
 Note: N=1 in the paper includes a Poisson-locking correction;
       standard CSF-CUF results do not include that correction.
 
-Saved: /home/giovanni/temp4/continuous-section-field/cuf/refined_beam_theories_tables_9_10/log/carrera_giunta_table10_eq3.txt
 
