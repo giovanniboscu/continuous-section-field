@@ -382,11 +382,11 @@ For bending, compare `output/prismatic_bending_5_8/table9_style_eq1.txt` with `o
 
 ## 9. Recorded results: Table 10, constant prismatic case
 
-| Quantity | Carrera–Giunta, Maclaurin `N=21` | CSF–CUF, 15-domain L9 | FEM3D H8, T2 (`80×8×8`) | `(CUF−FEM)/FEM` |
+| Quantity | Carrera–Giunta, Maclaurin N=21 | CSF–CUF, 15-domain L9 | FEM3D H8, T2 (80×8×8) | (CUF−FEM)/FEM |
 |---|---:|---:|---:|---:|
-| `10 max|u_x*|` | 2.293 | **2.335909** | **2.384319** | **−2.030%** |
-| `10 max|u_y*|` | 4.939 | **5.058391** | **5.137635** | **−1.542%** |
-| `10^2 max u_z*` | 4.675 | **4.804053** | **4.904300** | **−2.044%** |
+| $10\max\lvert u_x^*\rvert$ | 2.293 | **2.335909** | **2.384319** | **−2.030%** |
+| $10\max\lvert u_y^*\rvert$ | 4.939 | **5.058391** | **5.137635** | **−1.542%** |
+| $10^2\max u_z^*$ | 4.675 | **4.804053** | **4.904300** | **−2.044%** |
 
 These results use the **same prismatic geometry and constant material**, but two different transverse numerical approximations (global Maclaurin versus 15-domain L9) and an independently solved H8 reference. The three Carrera values are the published `N=21` row, not FEM3D values from the original publication. The displayed percentages refer to the **precomputed OpenSees T2** checkpoint, not a separately refined FEM result.
 
@@ -394,9 +394,13 @@ These results use the **same prismatic geometry and constant material**, but two
 
 | Displacement criterion | CSF–CUF L9 | FEM3D H8 T2 |
 |---|---|---|
-| `max|u_x*|` | `(500.000, 33.333, −75.000)` | `(500.000, 33.333, −75.000)` |
-| `max|u_y*|` | `(500.000, 33.333, −75.000)` | `(500.000, 33.333, −75.000)` |
-| `max u_z*` | `(0.000, 33.333, −50.000)` | `(0.000, 33.333, −50.000)` |
+| $\max\lvert u_x^*\rvert$ | (500.000, 33.333, −75.000) | (500.000, 33.333, −75.000) |
+| $\max\lvert u_y^*\rvert$ | (500.000, 33.333, −75.000) | (500.000, 33.333, −75.000) |
+| $\max u_z^*$ | (0.000, 33.333, −50.000) | (0.000, 33.333, −50.000) |
+
+
+
+
 
 The reported coordinates **match exactly at the displayed precision** for this pair of output reports. Equivalent sign-reflected points on the symmetric section can be selected in other CUF equilibration reports; this is not, by itself, a change in the maximum displacement.
 
@@ -417,11 +421,14 @@ The recorded FEM3D B2 mesh is `nx=320, nu=4, nv=4`. Its selection also followed 
 The output in `output/prismatic_bending_5_8/table9_style_eq1.txt` and the
 previously computed `B2/solution.npz` give:
 
+
+
 | Normalized maximum | Carrera–Giunta, Maclaurin N=18 | CSF–CUF, 15-domain L9 | FEM3D H8, B2 (320×4×4) | (CUF−FEM)/FEM |
 |---|---:|---:|---:|---:|
-| `10 max u_x*` | 4.051 | 4.056744 | 4.055969 | +0.0191% |
-| `10^3 max|u_y*|` | 3.040 | 3.082206 | 3.077655 | +0.1479% |
-| `10^2 max u_z*` | 8.745 | 8.746262 | 8.743421 | +0.0325% |
+| $10\max u_x^*$ | 4.051 | 4.056744 | 4.055969 | +0.0191% |
+| $10^3\max\lvert u_y^*\rvert$ | 3.040 | 3.082206 | 3.077655 | +0.1479% |
+| $10^2\max u_z^*$ | 8.745 | 8.746262 | 8.743421 | +0.0325% |
+
 
 The two independently computed displacement fields also locate corresponding
 extrema at the same or symmetry-reflected points:
