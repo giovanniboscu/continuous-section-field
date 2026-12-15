@@ -20,7 +20,7 @@ x/L = 0.000, 0.500
 SECTION x/L = 0.000   x = 0.000
 ------------------------------------------------------
 component   criterion      scaled displacement           y           z
-ux          max_abs                   0.000000      33.333     -75.000
+ux          max_abs                   0.000000     -33.333      75.000
 uy          max_abs                   0.000000      33.333     -75.000
 uz          max                       4.804053      33.333     -50.000
 

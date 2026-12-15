@@ -6,7 +6,7 @@ case:
 
 problem:
   yaml: ../../problem/taper00_table9.yaml
-  adapter: ../../validation/carrera_problem.py
+  adapter: csf.cuf.adapters.problem.surface_halfwave_transverse_supported
 
 cuf:
   basis: scaled_maclaurin

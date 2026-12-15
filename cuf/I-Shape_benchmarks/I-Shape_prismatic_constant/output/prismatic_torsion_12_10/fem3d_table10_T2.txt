@@ -4,18 +4,18 @@ TABLE 10 - FEM3D OPENSees H8 - TORSION
 Checkpoint: /home/giovanni/temp4/continuous-section-field/cuf/I-Shape_benchmarks/I-Shape_convergence_study/results/reproduction/fem_prismatic/torsion/T2/solution.npz
 Model:      ../I-Shape_convergence_study/models/model_cuf_prism_p15.yaml
 Problem:    ../I-Shape_convergence_study/problems/torsion_prism_problem.yaml
-Mesh:       nx=80, nu=8, nv=8; nodes=85617
+Mesh:       nx=120, nu=10, nv=10; nodes=196141
 Paper axes: ux=-u_z(FEM), uy=u_y(FEM), uz=u_x(FEM)
 
 model                  10 |u_x*|           10 |u_y*|           10^2 u_z*
-FEM3D                   2.384319            5.137635            4.904300
+FEM3D                   2.392707            5.151254            4.916163
 
 GLOBAL MAXIMA: NODAL LOCATIONS (mm)
 component   criterion        node_id            x            y            z
-ux          max_abs            42891      500.000       33.333      -75.000
-uy          max_abs            42891      500.000       33.333      -75.000
-uz          max                 1057        0.000       33.333      -50.000
+ux          max_abs            97371      500.000      -33.333       75.000
+uy          max_abs            97371      500.000      -33.333       75.000
+uz          max                 1024        0.000      -33.333       50.000
 
 Three decimals:
-FEM3D                      2.384               5.138               4.904
+FEM3D                      2.393               5.151               4.916
 =============================================================================

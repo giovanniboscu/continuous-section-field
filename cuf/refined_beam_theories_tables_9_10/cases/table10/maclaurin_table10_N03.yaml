@@ -3,7 +3,7 @@ case:
 
 problem:
   yaml: ../../problem/taper00_table10.yaml
-  adapter: ../../validation/carrera_problem.py
+  adapter: csf.cuf.adapters.problem.torsion_halfwave_transverse_supported
 
 cuf:
   basis: scaled_maclaurin
@@ -33,5 +33,5 @@ sampling:
   stress_grid: 31
 
 output:
-  adapter: ../../validation/carrera_post.py
+  adapter: csf.cuf.adapters.output.carrera_post
   directory: ../../output/taper00_prismatic/table10_N3
