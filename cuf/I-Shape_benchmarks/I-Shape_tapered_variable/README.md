@@ -1,3 +1,4 @@
+# DFRAFT
 # I-section benchmark: CSF-CUF and OpenSees H8
 
 The scenario is identified by its root directory. The physical and numerical inputs are the authoritative model definition; the same internal filenames and execution commands apply to each scenario.
