@@ -1,3 +1,5 @@
+# DRAFT
+
 ## Discussion of displacement comparison and refinement results
 
 The results show distinct numerical behaviours under bending and torsion, despite the use of the same CSF–CUF framework and transverse refinement sequence. Their significance lies not only in the close agreement with the FEM 3D reference but also in the systematic evolution of the displacement extrema with sectional refinement.
