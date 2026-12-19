@@ -1,3 +1,5 @@
+# DRAFT
+
 # Prismatic I-section, 15-domain L9 - reproducibility of the CSF–CUF / FEM3D comparison
 
 **Benchmark:** constant-section, homogeneous I-beam under half-wave bending and torsion (Carrera–Giunta, Tables 9 and 10, `l/a = 10`)  
