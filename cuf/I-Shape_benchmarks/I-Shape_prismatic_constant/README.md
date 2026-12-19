@@ -408,7 +408,7 @@ The reported coordinates **match exactly at the displayed precision** for this p
 
 ## 10. Companion bending case (Table 9)
 
-The same **fixed physical geometry and homogeneous material** are used in the bending problem, but **the applied load and its report normalization differ**. The selected CSF–CUF longitudinal discretization is `e=5, p=8`, and the separately computed FEM3D bending reference is:
+The bending benchmark uses the same prismatic geometry and homogeneous material as the torsion benchmark. Unlike the torsion case, which uses two opposing longitudinal line loads, the bending case uses a half-wave surface load. Both CSF–CUF and FEM3D solve the same physical bending problem, and their displacement results are normalized according to Table 9 of Carrera–Giunta (2010). The selected CSF–CUF longitudinal discretization is `e=5, p=8`, and the separately computed FEM3D bending reference is:
 
 ```text
 ../I-Shape_convergence_study/results/reproduction/fem_prismatic/bending/B2/solution.npz
