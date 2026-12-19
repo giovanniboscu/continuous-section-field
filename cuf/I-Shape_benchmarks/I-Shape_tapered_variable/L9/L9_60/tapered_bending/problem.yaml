@@ -1,0 +1,20 @@
+# Sinusoidal global-z traction on the EXTERIOR bottom flange surface only.
+# All subdivided exterior edges are explicitly included; internal interfaces are excluded.
+model:
+  csf_yaml: ../model.yaml
+problem:
+  type: surface_halfwave_transverse_supported
+  surfaces:
+  - polygon_name: bottom_flange_left_left_z1of2
+    edge_start_point_id: 0
+  - polygon_name: bottom_flange_left_right_z1of2
+    edge_start_point_id: 0
+  - polygon_name: bottom_flange_center_left_z1of2
+    edge_start_point_id: 0
+  - polygon_name: bottom_flange_center_right_z1of2
+    edge_start_point_id: 0
+  - polygon_name: bottom_flange_right_left_z1of2
+    edge_start_point_id: 0
+  - polygon_name: bottom_flange_right_right_z1of2
+    edge_start_point_id: 0
+  amplitude: -1.0

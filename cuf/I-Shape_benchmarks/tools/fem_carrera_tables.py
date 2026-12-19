@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Report FEM3D/OpenSees H8 displacement maxima in Carrera Table 9/10 format.
 
 Usage:

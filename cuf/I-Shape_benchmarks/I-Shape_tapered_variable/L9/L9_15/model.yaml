@@ -1,0 +1,231 @@
+# Tapered I-shaped beam with variable material; 15 L9 quadrilateral CUF domains.
+# Same physical geometry and material distribution as the supplied 9-domain model.
+# 15-domain subdivision: 6 top flange, 3 web, 6 bottom flange.
+# S0 at x=0 mm: E=71700 MPa everywhere; S1 at x=1000 mm:
+# E=51700 MPa in the web, E=71700 MPa in both flanges; nu=0.3.
+# Original bottom_flange_* names and edge_start_point_id=0 are retained
+# so the bending traction acts on the exterior bottom surface.
+# Units: mm, N, MPa.
+
+CSF:
+  sections:
+    S0:
+      z: 0
+      polygons:
+        - name: top_flange_left
+          weight: 71700.0
+          vertices:
+            - [-33.3333333333333, 62.5]
+            - [-12.5, 62.5]
+            - [-12.5, 75]
+            - [-33.3333333333333, 75]
+        - name: top_flange_center
+          weight: 71700.0
+          vertices:
+            - [-12.5, 62.5]
+            - [12.5, 62.5]
+            - [12.5, 75]
+            - [-12.5, 75]
+        - name: top_flange_right
+          weight: 71700.0
+          vertices:
+            - [12.5, 62.5]
+            - [33.3333333333333, 62.5]
+            - [33.3333333333333, 75]
+            - [12.5, 75]
+        - name: web_bottom
+          weight: 71700.0
+          vertices:
+            - [-12.5, -50]
+            - [12.5, -50]
+            - [12.5, -16.666666666666668]
+            - [-12.5, -16.666666666666668]
+        - name: web_middle
+          weight: 71700.0
+          vertices:
+            - [-12.5, -16.666666666666668]
+            - [12.5, -16.666666666666668]
+            - [12.5, 16.666666666666668]
+            - [-12.5, 16.666666666666668]
+        - name: web_top
+          weight: 71700.0
+          vertices:
+            - [-12.5, 16.666666666666668]
+            - [12.5, 16.666666666666668]
+            - [12.5, 50]
+            - [-12.5, 50]
+        - name: bottom_flange_left
+          weight: 71700.0
+          vertices:
+            - [-33.3333333333333, -75]
+            - [-12.5, -75]
+            - [-12.5, -62.5]
+            - [-33.3333333333333, -62.5]
+        - name: bottom_flange_center
+          weight: 71700.0
+          vertices:
+            - [-12.5, -75]
+            - [12.5, -75]
+            - [12.5, -62.5]
+            - [-12.5, -62.5]
+        - name: bottom_flange_right
+          weight: 71700.0
+          vertices:
+            - [12.5, -75]
+            - [33.3333333333333, -75]
+            - [33.3333333333333, -62.5]
+            - [12.5, -62.5]
+        - name: top_flange_left_inner
+          weight: 71700.0
+          vertices:
+            - [-33.3333333333333, 50]
+            - [-12.5, 50]
+            - [-12.5, 62.5]
+            - [-33.3333333333333, 62.5]
+        - name: top_flange_center_inner
+          weight: 71700.0
+          vertices:
+            - [-12.5, 50]
+            - [12.5, 50]
+            - [12.5, 62.5]
+            - [-12.5, 62.5]
+        - name: top_flange_right_inner
+          weight: 71700.0
+          vertices:
+            - [12.5, 50]
+            - [33.3333333333333, 50]
+            - [33.3333333333333, 62.5]
+            - [12.5, 62.5]
+        - name: bottom_flange_left_inner
+          weight: 71700.0
+          vertices:
+            - [-33.3333333333333, -62.5]
+            - [-12.5, -62.5]
+            - [-12.5, -50]
+            - [-33.3333333333333, -50]
+        - name: bottom_flange_center_inner
+          weight: 71700.0
+          vertices:
+            - [-12.5, -62.5]
+            - [12.5, -62.5]
+            - [12.5, -50]
+            - [-12.5, -50]
+        - name: bottom_flange_right_inner
+          weight: 71700.0
+          vertices:
+            - [12.5, -62.5]
+            - [33.3333333333333, -62.5]
+            - [33.3333333333333, -50]
+            - [12.5, -50]
+
+    S1:
+      z: 1000
+      polygons:
+        - name: top_flange_left
+          weight: 71700.0
+          vertices:
+            - [-33.3333333333333, 22.5]
+            - [-12.5, 22.5]
+            - [-12.5, 35]
+            - [-33.3333333333333, 35]
+        - name: top_flange_center
+          weight: 71700.0
+          vertices:
+            - [-12.5, 22.5]
+            - [12.5, 22.5]
+            - [12.5, 35]
+            - [-12.5, 35]
+        - name: top_flange_right
+          weight: 71700.0
+          vertices:
+            - [12.5, 22.5]
+            - [33.3333333333333, 22.5]
+            - [33.3333333333333, 35]
+            - [12.5, 35]
+        - name: web_bottom
+          weight: 51700.0
+          vertices:
+            - [-12.5, -10]
+            - [12.5, -10]
+            - [12.5, -3.3333333333333335]
+            - [-12.5, -3.3333333333333335]
+        - name: web_middle
+          weight: 51700.0
+          vertices:
+            - [-12.5, -3.3333333333333335]
+            - [12.5, -3.3333333333333335]
+            - [12.5, 3.3333333333333335]
+            - [-12.5, 3.3333333333333335]
+        - name: web_top
+          weight: 51700.0
+          vertices:
+            - [-12.5, 3.3333333333333335]
+            - [12.5, 3.3333333333333335]
+            - [12.5, 10]
+            - [-12.5, 10]
+        - name: bottom_flange_left
+          weight: 71700.0
+          vertices:
+            - [-33.3333333333333, -35]
+            - [-12.5, -35]
+            - [-12.5, -22.5]
+            - [-33.3333333333333, -22.5]
+        - name: bottom_flange_center
+          weight: 71700.0
+          vertices:
+            - [-12.5, -35]
+            - [12.5, -35]
+            - [12.5, -22.5]
+            - [-12.5, -22.5]
+        - name: bottom_flange_right
+          weight: 71700.0
+          vertices:
+            - [12.5, -35]
+            - [33.3333333333333, -35]
+            - [33.3333333333333, -22.5]
+            - [12.5, -22.5]
+        - name: top_flange_left_inner
+          weight: 71700.0
+          vertices:
+            - [-33.3333333333333, 10]
+            - [-12.5, 10]
+            - [-12.5, 22.5]
+            - [-33.3333333333333, 22.5]
+        - name: top_flange_center_inner
+          weight: 71700.0
+          vertices:
+            - [-12.5, 10]
+            - [12.5, 10]
+            - [12.5, 22.5]
+            - [-12.5, 22.5]
+        - name: top_flange_right_inner
+          weight: 71700.0
+          vertices:
+            - [12.5, 10]
+            - [33.3333333333333, 10]
+            - [33.3333333333333, 22.5]
+            - [12.5, 22.5]
+        - name: bottom_flange_left_inner
+          weight: 71700.0
+          vertices:
+            - [-33.3333333333333, -22.5]
+            - [-12.5, -22.5]
+            - [-12.5, -10]
+            - [-33.3333333333333, -10]
+        - name: bottom_flange_center_inner
+          weight: 71700.0
+          vertices:
+            - [-12.5, -22.5]
+            - [12.5, -22.5]
+            - [12.5, -10]
+            - [-12.5, -10]
+        - name: bottom_flange_right_inner
+          weight: 71700.0
+          vertices:
+            - [12.5, -22.5]
+            - [33.3333333333333, -22.5]
+            - [33.3333333333333, -10]
+            - [12.5, -10]
+
+  shear_weight_laws:
+    - 'iso(0.3)'

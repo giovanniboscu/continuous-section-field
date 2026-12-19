@@ -1,5 +1,13 @@
-# Version: CSF-CUF plot_strain_stress_boundary v14.8.0 - 2026-12-05
-# Revision-ID: 1d3c5db4-f269-4904-b1df-a790d6862f5b
+# Version: CSF-CUF plot_strain_stress_boundary v14.8.3 - zero-based polygon IDs in longitudinal/perimeter plot titles only; calculations and exports unchanged.
+# Revision-ID: 3bd9380b-6c81-434b-8839-7f4f98b41d1f
+# v14.8.3 (2026-12-19): Display the user-facing polygon ID in longitudinal
+# boundary and transverse perimeter titles. Internal indices and exports unchanged.
+# v14.8.2 (2026-12-19): Draw unselected polygon outlines and show the full
+# section extent on scalar/vector maps. Colors/arrows remain selected-only.
+# Field sampling, color scales, arrow sizing, CSV and NPZ exports are unchanged.
+# v14.8.1 (2026-12-19): --polygon-ids 0 3 7 selects CSF polygon positions.
+# Omit the flag for all polygons. Existing output polygon_index/domain_id remain
+# one-based; checkpoint domain mapping and complete model geometry are unchanged.
 # Based on v14.7.0 (Revision-ID: 8b8362c3-badc-4c7b-abe6-e2034e68ae20).
 # v14.8.0: Replace averaged shear plots with pointwise tau_xz(x0,y0,z).
 #           Retain actual material/FEM traces and gaps; remove obsolete shear plots.
@@ -201,11 +209,13 @@ CURVES = [
 ]
 
 
-def unique_vertices(section):
+def unique_vertices(section, polygon_ids=None):
     """Return one CSF identity for each distinct physical vertex."""
     selectors = []
     aliases = {}
     for pi, polygon in enumerate(section.polygons):
+        if polygon_ids is not None and pi not in polygon_ids:
+            continue
         for vi, vertex in enumerate(polygon.vertices):
             identity = (pi, vi)
             for previous in selectors:
@@ -297,7 +307,8 @@ def offset_tag(value: float) -> str:
     return f"{float(value):g}".replace("-", "m").replace("+", "").replace(".", "p")
 
 
-def sample_geometry(csf_field, points: int, mode: str, inward_offset: float | None = None):
+def sample_geometry(csf_field, points: int, mode: str, inward_offset: float | None = None,
+                    *, polygon_ids=None):
     """Follow homologous CSF polygon vertices, optionally shifted inside each polygon."""
     if points < 2:
         raise ValueError("--points must be >= 2")
@@ -312,13 +323,14 @@ def sample_geometry(csf_field, points: int, mode: str, inward_offset: float | No
     first = sections[0]
 
     if mode == "unique":
-        selectors, aliases = unique_vertices(first)
+        selectors, aliases = unique_vertices(first, polygon_ids)
         if not selectors:
             raise ValueError("No section vertices found")
     else:
         selectors = [
             (pi, vi)
             for pi, polygon in enumerate(first.polygons)
+            if polygon_ids is None or pi in polygon_ids
             for vi in range(len(polygon.vertices))
         ]
         aliases = {identity: [identity] for identity in selectors}
@@ -339,7 +351,7 @@ def sample_geometry(csf_field, points: int, mode: str, inward_offset: float | No
             )
 
         if mode == "unique":
-            current, current_aliases = unique_vertices(section)
+            current, current_aliases = unique_vertices(section, polygon_ids)
             if current != selectors or current_aliases != aliases:
                 raise ValueError(
                     "Coincident vertex identities change along the beam; "
@@ -486,6 +498,7 @@ def _recover_boundary_field_sets(
     points: int,
     vertices: str,
     inward_offset: float | None = None,
+    *, polygon_ids=None,
 ):
     from csf.io.csf_reader import CSFReader
     from csf.io.csf_issues import CSFIssues
@@ -499,11 +512,14 @@ def _recover_boundary_field_sets(
     if not result.ok or result.field is None:
         raise ValueError(CSFIssues.format_report(result.issues))
 
-    point_ids, geometry, start, end = sample_geometry(result.field, points, vertices)
+    point_ids, geometry, start, end = sample_geometry(
+        result.field, points, vertices, polygon_ids=polygon_ids
+    )
     inward_geometry = None
     if inward_offset is not None:
         inward_ids, inward_geometry, inward_start, inward_end = sample_geometry(
-            result.field, points, vertices, inward_offset=inward_offset
+            result.field, points, vertices, inward_offset=inward_offset,
+            polygon_ids=polygon_ids
         )
         if inward_ids != point_ids or inward_start != start or inward_end != end:
             raise RuntimeError("inward sampling changed point identities or longitudinal domain")
@@ -584,10 +600,12 @@ def _recover_boundary_field_sets(
     return point_ids, rows, inward_rows
 
 
-def recover_boundary_fields(npz_path: Path, csf_yaml: Path, points: int, vertices: str):
+def recover_boundary_fields(npz_path: Path, csf_yaml: Path, points: int, vertices: str,
+                            *, polygon_ids=None):
     """Backward-compatible boundary-only recovery used by earlier callers."""
     point_ids, rows, _ = _recover_boundary_field_sets(
-        npz_path, csf_yaml, points, vertices, inward_offset=None
+        npz_path, csf_yaml, points, vertices, inward_offset=None,
+        polygon_ids=polygon_ids
     )
     return point_ids, rows
 
@@ -598,10 +616,12 @@ def recover_boundary_and_inward_fields(
     points: int,
     vertices: str,
     inward_offset: float,
+    *, polygon_ids=None,
 ):
     """Recover both the original vertices and their inward-offset counterparts."""
     point_ids, rows, inward_rows = _recover_boundary_field_sets(
-        npz_path, csf_yaml, points, vertices, inward_offset=inward_offset
+        npz_path, csf_yaml, points, vertices, inward_offset=inward_offset,
+        polygon_ids=polygon_ids
     )
     if inward_rows is None:
         raise RuntimeError("inward recovery unexpectedly produced no rows")
@@ -1420,7 +1440,10 @@ def save_curve_plot(
         ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
         ax.set_xlim(-0.025, 1.025)
         ax.set_xticks([0.0, 0.25, 0.50, 0.75, 1.0])
-        ax.set_title(point_id.replace("_", " "))
+        ax.set_title(
+            f"Polygon ID {int(selected[0]['polygon_index']) - 1}"
+            f" — vertex {selected[0]['vertex_index']}"
+        )
         ax.text(
             0.03,
             0.04,
@@ -1487,7 +1510,8 @@ def save_csv(path: Path, rows):
     return path
 
 
-def select_gauss_plot_samples(fem, csf_field, points: int, vertices: str):
+def select_gauss_plot_samples(fem, csf_field, points: int, vertices: str,
+                              *, polygon_ids=None):
     """Choose only the native FEM Gauss points required for plotted vertex traces.
 
     For each requested longitudinal station, select its nearest available FEM
@@ -1506,9 +1530,10 @@ def select_gauss_plot_samples(fem, csf_field, points: int, vertices: str):
         raise ValueError("Plot-mode Gauss sampling requires native FEM Gauss stresses and coordinates")
     first = csf_field.section(float(csf_field.s0.z))
     if vertices == "unique":
-        selectors, _ = unique_vertices(first)
+        selectors, _ = unique_vertices(first, polygon_ids)
     else:
         selectors = [(pi, vi) for pi, poly in enumerate(first.polygons)
+                     if polygon_ids is None or pi in polygon_ids
                      for vi in range(len(poly.vertices))]
     if not selectors:
         raise ValueError("No plotted CSF polygon vertices selected")
@@ -1587,7 +1612,7 @@ def select_gauss_plot_samples(fem, csf_field, points: int, vertices: str):
 
 def recover_gauss_native_comparison(fem, cuf_checkpoint: Path, csf_yaml: Path, *,
                                     points: int = 201, vertices: str = "all",
-                                    sampling: str = "plot"):
+                                    sampling: str = "plot", polygon_ids=None):
     """Compare OpenSees native and CUF stresses at identical Gauss coordinates.
 
     Plot mode selects one near-vertex, same-domain Gauss point for each trace
@@ -1615,7 +1640,9 @@ def recover_gauss_native_comparison(fem, cuf_checkpoint: Path, csf_yaml: Path, *
     # Plot mode does not visit unplotted integration points. Full mode retains
     # the previous exhaustive validation/recovery for explicit research audits.
     if sampling == "plot":
-        point_ids, selections = select_gauss_plot_samples(fem, csf_field, points, vertices)
+        point_ids, selections = select_gauss_plot_samples(
+            fem, csf_field, points, vertices, polygon_ids=polygon_ids
+        )
         lookup_x = sorted(set(float(fem.gauss_coordinates[item["element_array_index"],
                                                        item["gauss_array_index"], 0])
                               for item in selections))
@@ -1651,6 +1678,8 @@ def recover_gauss_native_comparison(fem, cuf_checkpoint: Path, csf_yaml: Path, *
                         f"has {len(owners)} CSF material-side owners {owners}; refine/align the FEM mesh"
                     )
                 pi = owners[0]
+                if polygon_ids is not None and pi - 1 not in polygon_ids:
+                    continue
             lookup = lookups[x]
             if lookup is None:
                 strain = np.asarray(compiled.strain(x,y,z), dtype=float)
@@ -2056,7 +2085,8 @@ def _section_absolute_weights(section) -> tuple[float, ...]:
     return tuple(weights)
 
 
-def recover_transverse_fields(npz_path: Path, csf_yaml: Path, x: float, grid: int, vector_grid: int = 60):
+def recover_transverse_fields(npz_path: Path, csf_yaml: Path, x: float, grid: int, vector_grid: int = 60,
+                              *, polygon_ids=None):
     """Load the two models through their public APIs, then sample the section.
 
     The bridge owns CSF loading/validation and the constitutive provider.
@@ -2068,10 +2098,12 @@ def recover_transverse_fields(npz_path: Path, csf_yaml: Path, x: float, grid: in
 
     field = CompiledDisplacementField.load(npz_path)
     bridge = CSFCUFModelBridge.from_yaml(csf_yaml)
-    return _sample_transverse_fields(field, bridge, x, grid, vector_grid)
+    return _sample_transverse_fields(field, bridge, x, grid, vector_grid,
+                                     polygon_ids=polygon_ids)
 
 
-def _sample_transverse_fields(field, bridge, x: float, grid: int, vector_grid: int = 60):
+def _sample_transverse_fields(field, bridge, x: float, grid: int, vector_grid: int = 60,
+                             *, polygon_ids=None):
     """Sample already loaded CSF/CUF models using only their public APIs.
 
     The evaluated Section is authoritative for current geometry, names and
@@ -2130,6 +2162,8 @@ def _sample_transverse_fields(field, bridge, x: float, grid: int, vector_grid: i
           f"{list(weightabs)}", flush=True)
     print(f"[transverse] zero-absolute-weight void polygons: "
           f"{[i+1 for i, void in enumerate(is_void) if void]}", flush=True)
+    if polygon_ids is not None:
+        material_ids = [i for i in material_ids if i in polygon_ids]
     vertices_all = np.concatenate(polygon_vertices, axis=0)
     y_min, z_min = np.min(vertices_all, axis=0)
     y_max, z_max = np.max(vertices_all, axis=0)
@@ -2359,10 +2393,8 @@ def save_transverse_map(samples, curve, output_dir: Path, dpi: int, *,
         fig, ax = plt.subplots(figsize=(8.0, 6.2), constrained_layout=True)
         try:
             mesh = None
-            all_vertices = []
             for poly in polygons:
                 vertices = np.asarray(poly["vertices"], dtype=float)
-                all_vertices.append(vertices)
                 values = np.ma.masked_where(~poly["mask"], poly[kind][:, :, component])
                 mesh = ax.pcolormesh(
                     poly["y_edges"], poly["z_edges"], values,
@@ -2372,10 +2404,15 @@ def save_transverse_map(samples, curve, output_dir: Path, dpi: int, *,
                 boundary = PolygonPatch(vertices, closed=True, fill=False, edgecolor="black", linewidth=0.8)
                 ax.add_patch(boundary)
                 mesh.set_clip_path(boundary)
+            plotted_ids = {poly["domain_id"] for poly in polygons}
+            for pi, vertices in enumerate(samples["section_vertices"], start=1):
+                if pi not in plotted_ids:
+                    ax.add_patch(PolygonPatch(vertices, closed=True, fill=False,
+                                              edgecolor="black", linewidth=0.8, zorder=4))
             for void in samples.get("void_vertices", ()):
                 ax.add_patch(PolygonPatch(void, closed=True, facecolor="white",
                                           edgecolor="black", linewidth=0.9, zorder=10))
-            verts_all = np.concatenate(all_vertices, axis=0)
+            verts_all = np.concatenate(samples["section_vertices"], axis=0)
             fig.colorbar(mesh, ax=ax, label=colorbar_label)
             ax.set_xlim(float(np.min(verts_all[:, 0])), float(np.max(verts_all[:, 0])))
             ax.set_ylim(float(np.min(verts_all[:, 1])), float(np.max(verts_all[:, 1])))
@@ -2420,6 +2457,10 @@ def save_transverse_map(samples, curve, output_dir: Path, dpi: int, *,
             ax.add_patch(boundary)
             mesh.set_clip_path(boundary)
 
+        for pi, vertices in enumerate(samples["section_vertices"], start=1):
+            if not np.any(polygon_index == pi):
+                ax.add_patch(PolygonPatch(vertices, closed=True, fill=False,
+                                          edgecolor="black", linewidth=0.8, zorder=4))
         fig.colorbar(mesh, ax=ax, label=colorbar_label)
         ax.set_xlim(y_edges[0], y_edges[-1])
         ax.set_ylim(z_edges[0], z_edges[-1])
@@ -2554,12 +2595,19 @@ def save_shear_stress_vector_transverse(samples, output_dir: Path, dpi: int, arr
                 quiver.set_clip_path(boundary)
                 count += len(rows)
 
+        plotted_ids = {poly["domain_id"] for poly in polygons}
+        for pi, vertices in enumerate(samples["section_vertices"], start=1):
+            if pi not in plotted_ids:
+                ax.add_patch(PolygonPatch(vertices, closed=True, fill=False,
+                                          edgecolor="black", linewidth=0.85, zorder=4))
         for void in samples.get("void_vertices", ()):
             ax.add_patch(PolygonPatch(void, closed=True, facecolor="white",
                                       edgecolor="black", linewidth=0.9, zorder=10))
+        full_vertices = np.concatenate(samples["section_vertices"], axis=0)
+        display_min, display_max = full_vertices.min(axis=0), full_vertices.max(axis=0)
         fig.colorbar(mesh, ax=ax, label=r"$\sqrt{\tau_{xy}^2+\tau_{xz}^2}$")
-        ax.set_xlim(float(y_min), float(y_max))
-        ax.set_ylim(float(z_min), float(z_max))
+        ax.set_xlim(float(display_min[0]), float(display_max[0]))
+        ax.set_ylim(float(display_min[1]), float(display_max[1]))
         ax.set_aspect("equal", adjustable="box")
         ax.set_xlabel("y")
         ax.set_ylabel("z")
@@ -2784,7 +2832,8 @@ def _validate_perimeter_material_path(vertices, excluded_vertices, *, polygon_in
 
 
 def _sample_transverse_perimeter_fields(field, bridge, x: float, points: int = 201,
-                                        inward_offset: float | None = None):
+                                        inward_offset: float | None = None,
+                                        *, polygon_ids=None):
     """Recover fixed-x strain/stress from loaded CSF/CUF public APIs only.
 
     One-sided derivatives are selected with the existing checkpoint-domain
@@ -2828,6 +2877,8 @@ def _sample_transverse_perimeter_fields(field, bridge, x: float, points: int = 2
     for mode, distance in modes:
         contours = []
         for pi, (polygon, original, weight) in enumerate(zip(polygons, section_vertices, weights), 1):
+            if polygon_ids is not None and pi - 1 not in polygon_ids:
+                continue
             if weight == 0.0:
                 continue
             domain = domains_by_id[pi]
@@ -2950,14 +3001,16 @@ def _sample_fem_transverse_perimeter_fields(fem, samples, bridge, *, stress_sour
 
 def recover_transverse_perimeter_fields(npz_path: Path, csf_yaml: Path, x: float,
                                          points: int = 201, inward_offset: float | None = None,
-                                         *, fem=None, fem_stress_source: str = "none"):
+                                         *, fem=None, fem_stress_source: str = "none",
+                                         polygon_ids=None):
     """Load through public APIs, then recover CUF and optional FEM perimeters."""
     from csf.cuf.csf_bridge import CSFCUFModelBridge
     from csf.cuf.solver.compiled_field import CompiledDisplacementField
 
     field = CompiledDisplacementField.load(npz_path)
     bridge = CSFCUFModelBridge.from_yaml(csf_yaml)
-    samples = _sample_transverse_perimeter_fields(field, bridge, x, points, inward_offset)
+    samples = _sample_transverse_perimeter_fields(field, bridge, x, points, inward_offset,
+                                                polygon_ids=polygon_ids)
     if fem is not None:
         _sample_fem_transverse_perimeter_fields(fem, samples, bridge, stress_source=fem_stress_source)
     return samples
@@ -2965,7 +3018,8 @@ def recover_transverse_perimeter_fields(npz_path: Path, csf_yaml: Path, x: float
 
 def _recover_transverse_maps_and_perimeters(npz_path, csf_yaml, x, grid, vector_grid,
                                            perimeter_points, inward_offset,
-                                           *, fem=None, fem_stress_source: str = "none"):
+                                           *, fem=None, fem_stress_source: str = "none",
+                                           polygon_ids=None):
     """Share one CSF/CUF load with the maps and both perimeter recoveries."""
     from csf.cuf.csf_bridge import CSFCUFModelBridge
     from csf.cuf.solver.compiled_field import CompiledDisplacementField
@@ -2973,10 +3027,12 @@ def _recover_transverse_maps_and_perimeters(npz_path, csf_yaml, x, grid, vector_
     field = CompiledDisplacementField.load(npz_path)
     bridge = CSFCUFModelBridge.from_yaml(csf_yaml)
     # Reject invalid perimeter geometry before the more expensive map sampling.
-    perimeters = _sample_transverse_perimeter_fields(field, bridge, x, perimeter_points, inward_offset)
+    perimeters = _sample_transverse_perimeter_fields(field, bridge, x, perimeter_points, inward_offset,
+                                                   polygon_ids=polygon_ids)
     if fem is not None:
         _sample_fem_transverse_perimeter_fields(fem, perimeters, bridge, stress_source=fem_stress_source)
-    maps = _sample_transverse_fields(field, bridge, x, grid, vector_grid)
+    maps = _sample_transverse_fields(field, bridge, x, grid, vector_grid,
+                                    polygon_ids=polygon_ids)
     return maps, perimeters
 
 
@@ -3198,8 +3254,10 @@ def save_transverse_perimeter_plot(samples, dataset, contour, curve, output_dir:
         vertex_axis.set_xticklabels([f"V{i}" if i < n else "V0 (close)" for i in indices], fontsize=8)
         location = ("original boundary" if dataset["mode"] == "boundary"
                     else f"inward parallel-edge polygon, d={dataset['inward_offset']:g}")
-        ax.set_title(f"{title} | polygon {contour['polygon_index']}: {contour['polygon_name']}\n"
-                     f"x={samples['x']:g}; {location}", fontsize=11, pad=30)
+        ax.set_title(
+            f"{title} | Polygon ID {contour['polygon_index'] - 1}: {contour['polygon_name']}\n"
+            f"x={samples['x']:g}; {location}", fontsize=11, pad=30
+        )
         ax.legend(loc="best", fontsize=8)
         output_dir.mkdir(parents=True, exist_ok=True)
         path = output_dir / f"{name}_along_perimeter.png"
@@ -3464,7 +3522,7 @@ def _shear_fem_line_pieces(layers, domains, segments, y, tol):
 
 
 def _shear_profile_fields(field, bridge, x, points=201, *, y=0.0,
-                          fem=None, fem_stress_source="none"):
+                          fem=None, fem_stress_source="none", polygon_ids=None):
     """Pointwise signed tau_xz(x,y,z), along physical height.
 
     The visualization slice is the longitudinal plane y=constant. At the
@@ -3524,6 +3582,8 @@ def _shear_profile_fields(field, bridge, x, points=201, *, y=0.0,
     rows = []
     for sid, segment in enumerate(segments, 1):
         pi = segment["polygon_index"]
+        if polygon_ids is not None and pi - 1 not in polygon_ids:
+            continue
         a, b = segment["z_min"], segment["z_max"]
         count = max(2, int(math.ceil((b - a) / step)) + 1)
         positions = list(np.linspace(a, b, count))
@@ -3566,7 +3626,10 @@ def _shear_profile_fields(field, bridge, x, points=201, *, y=0.0,
                                  element_id=int(fem.ids[ei]), longitudinal_trace=side,
                                  value=float(sigma_fem[4]), stress_source=fem_stress_source))
     return dict(x=x, y=y, x_over_L=(x - start) / (end - start), rows=rows,
-                vertices=vertices, weights=weights, segments=segments, points=int(points),
+                vertices=vertices, weights=weights,
+                segments=(segments if polygon_ids is None else
+                          [s for s in segments if s["polygon_index"] - 1 in polygon_ids]),
+                points=int(points),
                 fem_stress_source=fem_stress_source if fem is not None else None,
                 fem_sides=list(layers), length_unit="model units", stress_unit="model units")
 
@@ -3722,12 +3785,13 @@ def _validate_transverse_shear_arguments(args):
 
 
 def _recover_shear_profiles(checkpoint, csf_yaml, x, points, *, y=0.0,
-                            fem=None, fem_stress_source="none"):
+                            fem=None, fem_stress_source="none", polygon_ids=None):
     from csf.cuf.csf_bridge import CSFCUFModelBridge
     from csf.cuf.solver.compiled_field import CompiledDisplacementField
     samples = _shear_profile_fields(CompiledDisplacementField.load(checkpoint),
                                     CSFCUFModelBridge.from_yaml(csf_yaml), x, points, y=y,
-                                    fem=fem, fem_stress_source=fem_stress_source)
+                                    fem=fem, fem_stress_source=fem_stress_source,
+                                    polygon_ids=polygon_ids)
     samples.update(checkpoint=str(Path(checkpoint).resolve()),
                    csf_yaml=str(Path(csf_yaml).resolve()))
     return samples
@@ -3818,6 +3882,7 @@ def run_transverse_mode(args, checkpoints: list[Path], output_root: Path):
                 getattr(args, "transverse_shear_profile_points", None) or 201,
                 y=getattr(args, "transverse_shear_profile_y", None) or 0.0,
                 fem=fem, fem_stress_source=source,
+                polygon_ids=getattr(args, "polygon_ids", None),
             )
             shear["length_unit"] = (getattr(args, "shear_length_unit", None) or "model units").strip()
             shear["stress_unit"] = (getattr(args, "shear_stress_unit", None) or "model units").strip()
@@ -3833,6 +3898,7 @@ def run_transverse_mode(args, checkpoints: list[Path], output_root: Path):
                 points=getattr(args, "transverse_perimeter_points", None) or 201,
                 inward_offset=getattr(args, "transverse_inward_offset", None),
                 fem=fem, fem_stress_source=source,
+                polygon_ids=getattr(args, "polygon_ids", None),
             )
             case_output_dir = (
                 output_root / checkpoint_output_name(checkpoint) / f"transverse_x_{x_tag}"
@@ -3855,11 +3921,13 @@ def run_transverse_mode(args, checkpoints: list[Path], output_root: Path):
                 getattr(args, "transverse_perimeter_points", None) or 201,
                 getattr(args, "transverse_inward_offset", None),
                 fem=fem, fem_stress_source=source,
+                polygon_ids=getattr(args, "polygon_ids", None),
             )
         else:
             samples = recover_transverse_fields(
                 checkpoint, args.csf_yaml, args.transverse_x, args.transverse_grid,
                 vector_grid=args.transverse_vector_grid,
+                polygon_ids=getattr(args, "polygon_ids", None),
             )
         case_output_dir = (
             output_root / checkpoint_output_name(checkpoint) / f"transverse_x_{x_tag}"
@@ -4110,6 +4178,8 @@ For installed modules, replace 'python <script>.py' with
     sampling = parser.add_argument_group("longitudinal boundary and targeted Gauss sampling")
     sampling.add_argument("--points", type=int, default=201, metavar="N",
                           help="N >= 2, default: 201. Boundary: longitudinal stations including endpoints; Gauss plot: target stations snapped to actual Gauss x planes. Does not control perimeters.")
+    sampling.add_argument("--polygon-ids", type=int, nargs="+", default=None, metavar="ID",
+                          help="Process only these zero-based CSF polygon positions (e.g. 0 3 7). Omit for all. Existing output polygon_index/domain_id conventions are unchanged (one-based).")
     sampling.add_argument("--vertices", choices=("unique", "all"), default="all",
                           help="all (default) retains polygon-side vertex identities; unique merges coincident longitudinal/Gauss traces (not recommended at material interfaces). Perimeters always retain every polygon identity.")
     sampling.add_argument("--inward-offset", type=float, default=None, metavar="D",
@@ -4156,7 +4226,7 @@ def main():
     args = build_parser().parse_args()
     _validate_transverse_perimeter_arguments(args)
     _validate_transverse_shear_arguments(args)
-    print(f"[visualizer] v14.8.0 + H20 overlay + OpenSees native NPZ + pointwise shear height: {Path(__file__).resolve()}", flush=True)
+    print(f"[visualizer] v14.8.3 + zero-based boundary/perimeter titles + full-section outlines on filtered maps + zero-based polygon selection + H20 overlay + OpenSees native NPZ + pointwise shear height: {Path(__file__).resolve()}", flush=True)
     if args.max_vertices_per_plot < 1 or args.dpi < 1 or args.points < 2:
         raise ValueError("--points must be >=2 and --dpi / --max-vertices-per-plot >=1")
     if args.inward_offset is not None and (not math.isfinite(args.inward_offset) or args.inward_offset <= 0):
@@ -4210,12 +4280,14 @@ def main():
         case_dir.mkdir(parents=True,exist_ok=True)
         if mode in ("boundary","both"):
             if args.inward_offset is None:
-                ids, rows = recover_boundary_fields(checkpoint,args.csf_yaml,points=args.points,vertices=args.vertices)
+                ids, rows = recover_boundary_fields(
+                    checkpoint,args.csf_yaml,points=args.points,vertices=args.vertices,
+                    polygon_ids=args.polygon_ids)
                 inward_rows=None
             else:
                 ids, rows, inward_rows = recover_boundary_and_inward_fields(
                     checkpoint,args.csf_yaml,points=args.points,vertices=args.vertices,
-                    inward_offset=args.inward_offset)
+                    inward_offset=args.inward_offset,polygon_ids=args.polygon_ids)
             save_npz(case_dir/"sampled_boundary_fields.npz",rows)
             fem_rows = None
             fem_inward_rows = None
@@ -4262,7 +4334,8 @@ def main():
         if mode in ("gauss", "both"):
             gauss_rows=recover_gauss_native_comparison(
                 fem,checkpoint,args.csf_yaml,points=args.points,
-                vertices=args.vertices,sampling=args.gauss_sampling)
+                vertices=args.vertices,sampling=args.gauss_sampling,
+                polygon_ids=args.polygon_ids)
             save_gauss_comparison(case_dir/"gauss",gauss_rows,args.dpi,
                                   no_plots=args.no_plots,
                                   max_vertices_per_plot=args.max_vertices_per_plot,

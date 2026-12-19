@@ -1,0 +1,6 @@
+# Torsional half-wave with physical global-z line pair (N/mm per dx).
+model:
+  csf_yaml: ../model.yaml
+problem:
+  type: torsion_halfwave_transverse_supported
+  amplitude: 1.0

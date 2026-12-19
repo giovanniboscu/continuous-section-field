@@ -1,0 +1,6 @@
+# Sinusoidal opposing global-z torsion line loads; N/mm per dx.
+model:
+  csf_yaml: ../model.yaml
+problem:
+  type: torsion_halfwave_transverse_supported
+  amplitude: 1.0
