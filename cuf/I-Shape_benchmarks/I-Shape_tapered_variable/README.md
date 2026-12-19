@@ -1,5 +1,3 @@
-# DRAFT
-
 # Tapered I-section beam with variable material: model definition and reproducibility
 
 This benchmark studies how the numerical description of a beam cross-section affects a structural solution. The same tapered I-section beam is represented using **9, 15, 30, 60, 90 or 120 cross-sectional domains**, and each representation is analysed under two different loads: bending and torsion.
@@ -166,6 +164,7 @@ The relevant directory structure is:
 I-Shape_benchmarks/
 ├── tools/
 │   ├── run_l9.py
+│   ├── fem_carrera_tables.py
 │   └── comparisons_tables.py
 └── I-Shape_tapered_variable/
     ├── README.md
@@ -199,6 +198,7 @@ The file roles are:
 | `case.yaml` | Numerical approximation, integration, solver settings and output directory |
 | `problem.yaml` | Load parameters and reference to the shared physical model |
 | `tools/run_l9.py` | Sequential execution and bookkeeping for all twelve cases |
+| `tools/fem_carrera_tables.py` | Extracts and normalizes FEM displacement extrema from existing OpenSees H8 checkpoints |
 | `tools/comparisons_tables.py` | Reads the generated displacement-extrema TXT reports and writes Markdown comparison tables |
 
 The input chain is `case.yaml` → adjacent `problem.yaml` → `../model.yaml`. Keep these relative positions when moving files.
@@ -332,7 +332,7 @@ These paths are relative to `I-Shape_tapered_variable/L9/`. Other levels replace
 
 These are expected outputs of a complete campaign, not a claim that a particular checkout already contains them or that a new campaign has succeeded. Previously generated checkpoint files do not, by themselves, establish which software revision or input files produced them.
 
-The runner executes the solvers only. It does **not** automatically calculate RMS comparison tables or generate the longitudinal and transverse comparison plots. The separate table-generation step in Section 2.7 compares reported displacement extrema, not RMS fields.
+The runner executes the solvers only. It does **not** automatically calculate RMS comparison tables or generate the longitudinal and transverse comparison plots. Section 2.7 explains how to obtain the FEM reference extrema. The separate comparison-table step in Section 2.8 compares reported displacement extrema, not RMS fields.
 
 ### 2.6 Logs, interruption and success criteria
 
@@ -361,7 +361,98 @@ The `.run_l9.lock` file under `I-Shape_tapered_variable/L9/` supports a process 
 
 Finally, separate **execution success** from **scientific validation**. A complete set of 48 files shows that the requested outputs were produced according to the runner's checks. Assessing physical accuracy requires additional examination of solver diagnostics, numerical sensitivity and suitable independent references. Retain the input files, software revisions, logs and results together when using a campaign as supporting material for a scientific article.
 
-### 2.7 Generate the Markdown comparison tables
+### 2.7 Calculate the FEM 3D reference values
+
+Use [`../tools/fem_carrera_tables.py`](../tools/fem_carrera_tables.py) to obtain the normalized displacement extrema from **existing FEM 3D/OpenSees H8 solutions**. This is a postprocessing step: it does not solve a new FEM problem or use CUF displacement results. It requires NumPy and a compatible CSF–CUF installation, including the Carrera output adapter.
+
+The utility reads the FEM nodal coordinates and displacements, transforms the components to the report axes, selects the requested extrema and applies the normalization and display scales. It obtains those definitions from the same `_report_spec` function used by the CSF–CUF output adapter, using the model and problem identified by the FEM checkpoint. This shares the reporting convention, not the numerical displacement solution.
+
+#### Use the tapered checkpoints, not the prismatic ones
+
+For the scenario in Part 1, the reference checkpoints are under:
+
+```text
+I-Shape_convergence_study/results/reproduction/fem_bending/B2/solution.npz
+I-Shape_convergence_study/results/reproduction/fem_torsion/T2/solution.npz
+```
+
+These are the tapered-case paths used by the supplied convergence-study launcher. The corresponding physical model is `I-Shape_convergence_study/models/model_cuf.yaml`; its two end sections and material weights match the 15-domain tapered model in this study. The bending and torsion problem files are respectively `problems/bending_problem.yaml` and `problems/torsion_halfwave.yaml` within the convergence-study directory.
+
+**Do not substitute the similarly named checkpoints under `results/reproduction/fem_prismatic/`.** Those use `model_cuf_prism_p15.yaml`, with constant section geometry and material, and describe a different physical problem. A shared label such as B2 or T2 does not make the checkpoints interchangeable.
+
+The checkpoint files must already exist. Calculating their reference extrema does not generate the FEM solutions, check their equilibrium residuals or establish mesh convergence.
+
+#### Extract bending and torsion extrema
+
+From `I-Shape_benchmarks/`, run:
+
+```bash
+python3 tools/fem_carrera_tables.py I-Shape_convergence_study/results/reproduction/fem_bending/B2/solution.npz
+python3 tools/fem_carrera_tables.py I-Shape_convergence_study/results/reproduction/fem_torsion/T2/solution.npz
+```
+
+Each invocation prints the source checkpoint, model and problem paths, mesh divisions, node count, normalized values and the nodal locations of the selected extrema. Verify these identifiers before using the numbers.
+
+Alternatively, process both checkpoints in one invocation and save the terminal report:
+
+```bash
+python3 tools/fem_carrera_tables.py \
+  I-Shape_convergence_study/results/reproduction/fem_bending/B2/solution.npz \
+  I-Shape_convergence_study/results/reproduction/fem_torsion/T2/solution.npz \
+  > I-Shape_tapered_variable/fem_reference_tables.txt
+```
+
+This writes a plain-text report, not a new numerical checkpoint. Shell redirection overwrites an existing report with that name.
+
+#### Understand the reported extrema
+
+The component mapping is `ux_report = -uz_FEM`, `uy_report = uy_FEM`, and `uz_report = ux_FEM`. Normalization then follows the model-dependent report specification. The selected operations are:
+
+| Report | ux criterion | uy criterion | uz criterion |
+|---|---|---|---|
+| Bending / Table 9 | Signed maximum | Maximum absolute value | Signed maximum |
+| Torsion / Table 10 | Maximum absolute value | Maximum absolute value | Signed maximum |
+
+Follow the printed `criterion` column rather than assuming all three operations take absolute values. Each component is selected independently and may reach its extremum at a different node.
+
+For a valid standard eight-node brick (H8), each displacement component inside an element is a convex combination of its nodal values: the interpolation weights are nonnegative and sum to one. Its component extrema can therefore be found at mesh nodes without an extra sampling grid. This describes extrema of the **discrete H8 displacement field**, not exact extrema of the continuum solution. It does not extend automatically to stress fields or higher-order elements.
+
+The utility expects checkpoint status `solved_opensees` and validates the coordinate/displacement arrays. A matching status string is not, by itself, independent certification of the mesh formulation or physical model.
+
+#### Recorded tapered-case reference values
+
+The following numbers are transcribed from the recorded terminal reports for the tapered B2 and T2 checkpoints. They are not newly computed results from preparing this document.
+
+| FEM reference | nx | nu | nv | Nodes |
+|---|---:|---:|---:|---:|
+| Bending B2 | 320 | 4 | 4 | 92,769 |
+| Torsion T2 | 80 | 8 | 8 | 85,617 |
+
+Here `nx` is the number of mesh divisions along the beam; `nu` and `nv` are the subdivisions of each cross-sectional quadrilateral in its two local directions. They are not node counts. `Nodes` is the total number of assembled FEM mesh nodes.
+
+| Load | First normalized value | Second normalized value | Third normalized value |
+|---|---:|---:|---:|
+| Bending B2: `10 ux*`, `1000 abs(uy*)`, `100 uz*` | 9.999964 | 5.378937 | 18.784846 |
+| Torsion T2: `10 abs(ux*)`, `10 abs(uy*)`, `100 uz*` | 3.053334 | 4.908348 | 5.174285 |
+
+Use the six-decimal `FEM3D` row, not the shortened `Three decimals` row, as input to the comparison script. These values belong to the identified campaign. Re-extract them if the FEM solution, physical inputs or postprocessor revision changes. The reporting utility does not by itself establish that B2 and T2 are sufficiently refined for every quantity being compared.
+
+#### If a checkpoint was moved to another machine
+
+The checkpoint stores paths to the model and problem YAML. If those original paths no longer exist, provide the relocated files explicitly. For bending:
+
+```bash
+python3 tools/fem_carrera_tables.py \
+  I-Shape_convergence_study/results/reproduction/fem_bending/B2/solution.npz \
+  --model I-Shape_convergence_study/models/model_cuf.yaml \
+  --problem I-Shape_convergence_study/problems/bending_problem.yaml
+```
+
+For torsion, use its checkpoint and `I-Shape_convergence_study/problems/torsion_halfwave.yaml`. The options `--model` and `--problem` are supported with **one checkpoint at a time**.
+
+Overrides must point to the same physical definitions used to generate the FEM solution. The utility cannot establish that correspondence merely from relocated filenames. In particular, do not override a prismatic checkpoint with the tapered model: doing so changes the reporting inputs, not the FEM solution, and would produce an inconsistent comparison.
+
+### 2.8 Generate the Markdown comparison tables
 
 After solving, use [`../tools/comparisons_tables.py`](../tools/comparisons_tables.py) to assemble the reported displacement extrema into tables suitable for GitHub. This section describes version **`1.2-directory-english`**, corresponding to the supplied comparison script. Store it under the repository name `tools/comparisons_tables.py`. It requires **Python 3.9 or later** and no third-party packages.
 
@@ -408,20 +499,67 @@ Matching the axes is not enough: verify that the FEM model represents the same g
 
 #### Run the comparison
 
-The following Bash commands ask for the six actual reference numbers, avoiding an invented or implicitly selected FEM dataset. At each prompt, enter three space-separated numbers using a decimal point. The values must be finite and nonzero because they are used as divisors.
+The complete sequence below starts from `I-Shape_benchmarks/`. It separates **extracting the FEM results**, **storing the reference numbers**, and **generating the comparison tables**.
+
+**Step 1 - Extract the reference values from the existing FEM checkpoints.**
+
+```bash
+python3 tools/fem_carrera_tables.py \
+  I-Shape_convergence_study/results/reproduction/fem_bending/B2/solution.npz
+
+python3 tools/fem_carrera_tables.py \
+  I-Shape_convergence_study/results/reproduction/fem_torsion/T2/solution.npz
+```
+
+These commands calculate the reported extrema and normalization from the saved FEM solutions. They do **not** rerun OpenSees. Use the six-decimal `FEM3D` row, not the final three-decimal display. If the stored model or problem paths are unavailable, use the matching `--model` and `--problem` overrides described in Section 2.7.
+
+For the recorded tapered campaign, the rows are:
+
+```text
+Bending:  9.999964  5.378937  18.784846
+Torsion:  3.053334  4.908348   5.174285
+```
+
+**Step 2 - Store those six numbers in Bash variables.**
+
+```bash
+FEM_B_UX=9.999964
+FEM_B_UY=5.378937
+FEM_B_UZ=18.784846
+
+FEM_T_UX=3.053334
+FEM_T_UY=4.908348
+FEM_T_UZ=5.174285
+```
+
+These assignments reproduce the recorded reference triples without interactive typing. Execute them in the same terminal session as the next command. The variable suffixes `UX`, `UY` and `UZ` identify the three **already normalized and display-scaled report columns**, not raw solver-coordinate displacements. For a new campaign, replace the values with its newly extracted results.
+
+**Step 3 - Generate the Markdown comparison tables.**
+
+```bash
+python3 tools/comparisons_tables.py I-Shape_tapered_variable/L9 \
+  --eq 3 \
+  --fem-bending "$FEM_B_UX" "$FEM_B_UY" "$FEM_B_UZ" \
+  --fem-torsion "$FEM_T_UX" "$FEM_T_UY" "$FEM_T_UZ" \
+  --bending-label "FEM 3D tapered B2 (320 x 4 x 4)" \
+  --torsion-label "FEM 3D tapered T2 (80 x 8 x 8)" \
+  -o I-Shape_tapered_variable/comparison_tables.md
+```
+
+This writes `comparison_tables.md` next to this README. It does not run either structural solver.
+
+**Optional alternative to Step 2 - Enter the values interactively.**
+
+Instead of the six assignments, the following Bash commands ask you to type each triple:
 
 ```bash
 read -r -p "Normalized FEM bending triple (UX UY UZ): " FEM_B_UX FEM_B_UY FEM_B_UZ
 read -r -p "Normalized FEM torsion triple (UX UY UZ): " FEM_T_UX FEM_T_UY FEM_T_UZ
-
-python tools/comparisons_tables.py I-Shape_tapered_variable/L9 \
-  --eq 3 \
-  --fem-bending "$FEM_B_UX" "$FEM_B_UY" "$FEM_B_UZ" \
-  --fem-torsion "$FEM_T_UX" "$FEM_T_UY" "$FEM_T_UZ" \
-  --bending-label "FEM 3D bending reference" \
-  --torsion-label "FEM 3D torsion reference" \
-  -o I-Shape_tapered_variable/comparison_tables_eq3.md
 ```
+
+**`read` does not calculate or extract FEM results.** It only stores the numbers you enter. At each prompt, paste the three space-separated numbers from the corresponding six-decimal report row, without the `FEM3D` label, then press Enter. After both prompts, execute Step 3 in the same terminal session.
+
+For another campaign, first regenerate its reference values with `fem_carrera_tables.py`, then replace both triples and the reference labels. All six values must be finite and nonzero because they are used as divisors. Do not replace them with the earlier prismatic-case values.
 
 This selects **eq3**, which is requested by both load families. It is an explicit selection for a reproducible comparison, not a claim that eq3 is the most accurate setting. The output is a Markdown file in the scenario directory. Missing parent output directories are created automatically; an existing output file is overwritten. Without `-o`, the report is printed in the terminal instead.
 
