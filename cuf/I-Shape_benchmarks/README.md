@@ -11,7 +11,7 @@ This guide has two parts:
 
 **Location of this document:** `I-Shape_benchmarks/I-Shape_tapered_variable/README.md`. File links are relative to that location. Unless a step explicitly says otherwise, terminal commands start from the repository directory **`I-Shape_benchmarks/`**.
 
-## Part 1 — What the models represent
+## Part 1 - What the models represent
 
 ### 1.1 Purpose of the study
 
@@ -23,8 +23,8 @@ The number in `L9_120`, for example, means **120 cross-sectional domains**. It d
 
 The method combines:
 
-- **CSF — Continuous Section Field:** supplies the changing cross-sectional geometry and material properties along the beam.
-- **CUF — Carrera Unified Formulation:** combines cross-sectional interpolation with finite elements along the beam axis to approximate the three displacement components.
+- **CSF - Continuous Section Field:** supplies the changing cross-sectional geometry and material properties along the beam.
+- **CUF - Carrera Unified Formulation:** combines cross-sectional interpolation with finite elements along the beam axis to approximate the three displacement components.
 
 Within each load family, the physical beam, loading, supports and longitudinal numerical settings remain unchanged. The cross-sectional partition changes. This allows differences between the solutions to be investigated as a consequence of that partition, rather than an intentional change of the physical problem.
 
@@ -156,7 +156,7 @@ The equilibration values control algebraic scaling in the linear solver. Each re
 
 Torsion also explicitly requests `sampling.stations: [0.0, 0.1, 1.0]`, `displacement_samples: 201` and `stress_grid: 41`. These are output-sampling settings, not counts of longitudinal finite elements. The bending files do not explicitly set those sampling options; their effective defaults depend on the solver version.
 
-## Part 2 — How to reproduce the calculations
+## Part 2 - How to reproduce the calculations
 
 ### 2.1 Repository layout and prerequisites
 
@@ -330,7 +330,7 @@ These paths are relative to `I-Shape_tapered_variable/L9/`. Other levels replace
 |---|---:|---:|---:|
 | Bending | 6 | 3 | 18 |
 | Torsion | 6 | 5 | 30 |
-| **Total** | **12** | — | **48** |
+| **Total** | **12** | - | **48** |
 
 These are expected outputs of a complete campaign, not a claim that a particular checkout already contains them or that a new campaign has succeeded. Previously generated checkpoint files do not, by themselves, establish which software revision or input files produced them.
 
