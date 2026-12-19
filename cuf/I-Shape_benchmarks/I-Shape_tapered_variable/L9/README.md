@@ -1,3 +1,5 @@
+# DRAT
+
 # CSF–CUF transverse refinement of a tapered I-beam with variable material
 
 The study includes **six transverse discretizations: 9, 15, 30, 60, 90 and 120 domains**, with bending and torsion at each level. The new nine-domain level is stored in `L9_9/`; the `L9` prefix identifies the sectional interpolation, not the number of domains.
