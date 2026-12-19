@@ -1,3 +1,5 @@
+# DRAFT
+
 # CSF-CUF and FEM 3D: displacement-extrema comparison
 
 CSF-CUF source directory: `I-Shape_tapered_variable/L9`. Reports read: 48.
