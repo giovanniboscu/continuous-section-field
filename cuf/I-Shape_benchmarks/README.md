@@ -1,770 +1,547 @@
 # DRAFT
-# I-section benchmarks: from a prismatic beam to a tapered member with variable material
 
-## 1. Purpose and scope
+# Tapered I-section beam with variable material: model definition and reproducibility
 
-The numerical analysis of a beam with a variable cross-section involves two distinct tasks. The first is to describe the physical member: its geometry, material distribution, applied loads and boundary conditions. The second is to select a numerical representation of its displacement field and solve the corresponding mechanical problem. Although these tasks are closely related, a change in the physical model should not, in general, require a change in the numerical implementation.
+This benchmark studies how the numerical description of a beam cross-section affects a structural solution. The same tapered I-section beam is represented using **9, 15, 30, 60, 90 or 120 cross-sectional domains**, and each representation is analysed under two different loads: bending and torsion.
 
-This tutorial demonstrates that separation through a single progressive example. We first define, solve and verify a prismatic I-section beam with constant material properties. We then derive a new physical configuration from that verified baseline: a tapered I-section member with a longitudinally varying elastic modulus in the web. The second configuration is not introduced as a separate numerical implementation. It is constructed by copying the initial scenario into a new directory and changing only the final section in the shared physical model.
+This guide has two parts:
 
-Both configurations are analysed using two different numerical approaches:
+1. [What the models represent and why there are six of them](#part-1--what-the-models-represent).
+2. [How to run the cases, individually or with one command](#part-2--how-to-reproduce-the-calculations).
 
-- **CSF-CUF**, a beam formulation combining a Continuous Section Field (CSF) with the Carrera Unified Formulation (CUF);
-- **FEM3D**, an independent three-dimensional finite element model based on eight-node hexahedral elements (H8), solved using OpenSees.
+**Location of this document:** `I-Shape_benchmarks/I-Shape_tapered_variable/README.md`. File links are relative to that location. Unless a step explicitly says otherwise, terminal commands start from the repository directory **`I-Shape_benchmarks/`**.
 
-The central demonstration is that the same physical-model interface, problem adapter, numerical configurations and verification tools can be reused as the physical member changes. Neither numerical solver needs to be rewritten for this compatible change of geometry and material.
+## Part 1 — What the models represent
 
-The progression is:
+### 1.1 Purpose of the study
 
-```text
-Prismatic, constant-material model
-              |
-              v
-Solve with CSF-CUF and OpenSees H8
-Verify and compare the numerical fields
-              |
-              v
-Copy the scenario inputs into a new root directory
-Modify ONLY S1 in models/model_cuf.yaml
-              |
-              v
-Tapered, variable-material model
-              |
-              v
-Repeat the same analyses and verification procedures
-```
+An I-section consists of two horizontal **flanges** joined by a vertical **web**. In this benchmark, the distance between the flanges decreases along the beam. The material stiffness also changes: the web becomes less stiff towards the second end, whereas the flanges retain the same stiffness.
 
-The repository also includes the completed [I-Shape_tapered_variable](I-Shape_tapered_variable/) directory. It is the reference snapshot of the transformation demonstrated in Section 7, supplied so that the reader can reproduce the final configuration directly or compare it with a configuration created independently. In the tutorial, however, the reader starts from [I-Shape_prismatic_constant](I-Shape_prismatic_constant/) and creates the second scenario.
+The purpose of the six models is to examine **cross-sectional refinement**: representing the same physical beam with progressively more, smaller cross-sectional regions. Each region is a quadrilateral, called a *domain* in the input files. Its continuation along the beam describes a portion of the three-dimensional member.
 
-This README is the **model-construction tutorial**: the reader starts from Case A, changes only the physical CSF file, and obtains Case B. The companion **Reproducibility - I-section benchmarks** guide is the **execution protocol**: it runs either supplied scenario with an identical `run_benchmark` function. The detailed commands and optional diagnostics are retained in [execution_commands_with_resultants.txt](execution_commands_with_resultants.txt). The reader should not confuse constructing a scenario with executing a scenario that has already been supplied.
+The number in `L9_120`, for example, means **120 cross-sectional domains**. It does not mean 120 elements along the beam. The `L9` prefix identifies the interpolation used within each domain: a quadratic Lagrange representation with nine local interpolation points. Points on shared boundaries are connected between adjacent domains; they are not nine independent points for every domain in the assembled model.
 
-### How to use this tutorial with the reproducibility guide
+The method combines:
 
-There are two complementary paths, and they lead to the same Case B physical input:
+- **CSF — Continuous Section Field:** supplies the changing cross-sectional geometry and material properties along the beam.
+- **CUF — Carrera Unified Formulation:** combines cross-sectional interpolation with finite elements along the beam axis to approximate the three displacement components.
 
-1. **Model-construction demonstration :** solve Case A, copy only its `models/`, `problems/` and `cases/` input directories, modify `CSF.sections.S1` in the copied `models/model_cuf.yaml`, and run the unchanged analysis workflow on the resulting local scenario. This demonstrates that **only one CSF file needs modification**.
-2. **Direct numerical reproduction:** run the two ready-made directories, `I-Shape_prismatic_constant` and `I-Shape_tapered_variable`, using the Reproducibility guide. No model file is modified in this route; it checks the supplied benchmark results.
+Within each load family, the physical beam, loading, supports and longitudinal numerical settings remain unchanged. The cross-sectional partition changes. This allows differences between the solutions to be investigated as a consequence of that partition, rather than an intentional change of the physical problem.
 
-Both paths use `solution_eq1.cuf.npz` and OpenSees H8 with `--nx 80 --nu 6 --nv 6` (25,920 elements). Case A alone additionally runs the Table 9-derived L9/Maclaurin displacement-extrema check. Convergence of mesh, order and stress-recovery quadrature is a separate numerical assessment, not an outcome of repeating this workflow.
+A finer partition is not, by itself, proof of a more accurate result. The 120-domain solution is another numerical approximation, not an exact analytical solution. This guide defines and runs the cases; it does not report a convergence result or establish an independent validation.
 
-## 2. Starting point: the prismatic constant-material beam
+### 1.2 Coordinates, dimensions and units
 
-### 2.1 Geometry and material properties
+The structural solver uses:
 
-The initial member has a length of $L=1000$ mm and a constant I-shaped cross-section. The longitudinal coordinate is denoted by $x$, while $y$ and $z$ are the transverse coordinates used by the numerical solvers. The section is symmetric about both transverse axes.
+- `x`: distance along the beam;
+- `y`: horizontal coordinate across the section;
+- `z`: vertical coordinate across the section.
 
-The two defining sections, $S_0$ at $x=0$ and $S_1$ at $x=L$, have identical geometry and material properties:
+Displacements `ux`, `uy` and `uz` refer to these directions. The units are **millimetres (mm), newtons (N) and megapascals (MPa)**; `1 MPa = 1 N/mm²`.
 
-| Physical quantity | Prismatic baseline (both end sections) |
-|---|---:|
-| Member length, $L$ [mm] | 1000 |
-| Clear web height, $h_w$ [mm] | 100 |
-| Total section height, $h$ [mm] | 150 |
-| Flange width, $b_f$ [mm] | $200/3$ |
-| Flange thickness, $t_f$ [mm] | 25 |
-| Web thickness, $t_w$ [mm] | 25 |
-| Flange Young's modulus, $E_f$ [MPa] | 71,700 |
-| Web Young's modulus, $E_w$ [MPa] | 71,700 |
-| Poisson's ratio, $\nu$ | 0.3 |
+The beam is **1000 mm long**. The two sections named `S0` and `S1` in each model describe its ends. Corresponding vertices are interpolated linearly between them.
 
-The physical geometry and material are the starting point. The numerical discretisations are defined separately in Section 4. The geometry and material changes needed to derive the second configuration are introduced only after the baseline analysis in Section 7.
+| Geometrical quantity | First end: x = 0 mm | Second end: x = 1000 mm |
+|---|---:|---:|
+| Overall section height | 150 mm | 70 mm |
+| Flange width | 66.6666667 mm | 66.6666667 mm |
+| Thickness of each flange | 25 mm | 25 mm |
+| Web thickness, measured along y | 25 mm | 25 mm |
+| Clear web height between flanges | 100 mm | 20 mm |
+| Upper external surface coordinate z | +75 mm | +35 mm |
+| Lower external surface coordinate z | −75 mm | −35 mm |
 
-Each cross-section is described by nine conforming quadrilateral domains: three in the upper flange, three in the web and three in the lower flange. This partition provides a common description of the physical section. It does not prescribe the numerical resolution of either solver.
+Thus *tapered* refers here to the changing section height, not to a changing flange width or thickness.
 
-```text
-                  y →
-            ┌──────┬──────┬──────┐
-            │  1   │  2   │  3   │
-            └──────├──────┤──────┘
-                   │  6   │
-                   ├──────┤
-            z ↑    │  5   │
-                   ├──────┤
-                   │  4   │
-            ┌──────├──────┤──────┐
-            │  7   │  8   │  9   │
-            └──────┴──────┴──────┘
-              Loaded lower face
-```
+**Input-coordinate convention:** the CSF YAML uses the key `z` for the longitudinal station of a section. That station corresponds to the solver's `x`. A vertex pair in the CSF section corresponds to the solver's transverse `(y, z)` coordinates. Do not interpret the section-station key as the vertical structural coordinate.
 
-The domain numbers follow the supplied CSF polygon ordering. The diagram is schematic and not to scale.
+### 1.3 Material definition
 
-### 2.2 Loading and boundary conditions
+Young's modulus, `E`, measures resistance to elastic stretching. The supplied inputs define:
 
-The prismatic member is subjected to a distributed surface traction acting in the negative global $z$ direction on the lower face of the bottom flange. Its intensity follows a half-wave sinusoidal distribution:
+| Region | E at x = 0 mm | E at x = 1000 mm | Variation along the beam |
+|---|---:|---:|---|
+| Upper flange | 71,700 MPa | 71,700 MPa | Constant |
+| Web | 71,700 MPa | 51,700 MPa | Linear |
+| Lower flange | 71,700 MPa | 71,700 MPa | Constant |
 
-$$
-\mathbf{t}(x)=\begin{bmatrix}0&0&-p_0\sin(\pi x/L)\end{bmatrix}^{\mathsf T},
-\qquad p_0=1\ \mathrm{MPa}.
-$$
+Writing `s = x / 1000 mm`, the web law is `E_web(s) = 71,700 − 20,000 s MPa`. At a given section, the supplied web domains share the same modulus. The variation is therefore along the beam, with a material-property difference between web and flanges away from the first end.
 
-The traction is prescribed per unit of actual surface area. This definition is retained when the member is subsequently tapered. In that case the inclined surface changes the actual loaded area and hence the equivalent line load, even though the prescribed traction intensity and direction are unchanged. The direction of the traction remains global and is not the local surface normal.
+In these CSF inputs, `weight` carries the Young's-modulus value; it is **not gravitational weight**. The law `shear_weight_laws: ['iso(0.3)']` specifies the isotropic relation `G = E / [2(1 + ν)]`, with Poisson's ratio `ν = 0.3`. Here `G` is the shear modulus.
 
-On both end sections, the two transverse displacement components are constrained:
+### 1.4 The six cross-sectional partitions
+
+Every level has one `model.yaml`, shared by its bending and torsion cases. The files can be inspected directly:
+
+| Domains | Domains in each flange | Domains in web | Geometry and material | Bending case | Torsion case |
+|---:|---:|---:|---|---|---|
+| 9 | 3 | 3 | [model](L9/L9_9/model.yaml) | [case](L9/L9_9/tapered_bending/case.yaml) | [case](L9/L9_9/tapered_torsion/case.yaml) |
+| 15 | 6 | 3 | [model](L9/L9_15/model.yaml) | [case](L9/L9_15/tapered_bending/case.yaml) | [case](L9/L9_15/tapered_torsion/case.yaml) |
+| 30 | 12 | 6 | [model](L9/L9_30/model.yaml) | [case](L9/L9_30/tapered_bending/case.yaml) | [case](L9/L9_30/tapered_torsion/case.yaml) |
+| 60 | 24 | 12 | [model](L9/L9_60/model.yaml) | [case](L9/L9_60/tapered_bending/case.yaml) | [case](L9/L9_60/tapered_torsion/case.yaml) |
+| 90 | 36 | 18 | [model](L9/L9_90/model.yaml) | [case](L9/L9_90/tapered_bending/case.yaml) | [case](L9/L9_90/tapered_torsion/case.yaml) |
+| 120 | 48 | 24 | [model](L9/L9_120/model.yaml) | [case](L9/L9_120/tapered_bending/case.yaml) | [case](L9/L9_120/tapered_torsion/case.yaml) |
+
+The partitions are related as follows:
+
+- **9 → 15:** divide each flange domain into two layers through the flange thickness; retain the three web domains.
+- **15 → 30:** divide each domain into two parts along `y`.
+- **30 → 60, 90 or 120:** divide each 30-domain rectangle into respectively two, three or four parts along `z`.
+
+The last three are refinements of the 30-domain partition. They must not all be described as consecutive nested refinements: for example, the three-way and four-way divisions introduce different internal boundaries.
+
+### 1.5 Bending and torsion loads
+
+A *load case* combines an applied load with supports. There are two load cases at each level.
+
+**Bending.** A distributed surface force acts vertically downwards on the complete external bottom face of the lower flange. Its intensity follows a half-sine wave:
 
 $$
-u_y(0,y,z)=u_z(0,y,z)=u_y(L,y,z)=u_z(L,y,z)=0.
+ t_z(x) = -1.0\sin(\pi x/L)\ \mathrm{N/mm^2},\qquad L=1000\ \mathrm{mm}.
 $$
 
-The longitudinal component $u_x$ is otherwise unconstrained. A common mean-axial displacement reference removes the remaining rigid translation:
+The traction is zero at the ends and reaches −1.0 N/mm² at midspan. It acts in the fixed global `z` direction, not normal to the inclined face. The adapter uses the actual inclined surface area. The selected polygon edges collectively cover the same exterior bottom face at every refinement level; internal subdivision boundaries are not loaded.
+
+**Torsion.** Two opposite vertical line loads produce a twisting action. At each station, the positive load follows the upper-left external corner and the negative load follows the lower-right external corner, as viewed in the `(y, z)` section plane:
 
 $$
-\frac{1}{L}\int_0^L u_x(x,0,0)\,\mathrm{d}x=0.
+ q_z^{+}(x)=+1.0\sin(\pi x/L)\ \mathrm{N/mm},\qquad
+ q_z^{-}(x)=-1.0\sin(\pi x/L)\ \mathrm{N/mm}.
 $$
 
-This condition fixes the displacement reference without imposing an axial restraint on an end section. The physical problem is therefore one of transverse end supports with an axial displacement gauge, rather than a fully clamped beam.
+The corner trajectories join their respective end-section positions by straight lines. These intensities are defined **per unit longitudinal coordinate `dx`**, not per unit length of the inclined trajectory. They are line loads, not surface tractions, so their units differ from those of the bending load.
 
-## 3. Continuous Section Field: the physical model
+The respective adapters are `csf.cuf.adapters.problem.surface_halfwave_transverse_supported` and `csf.cuf.adapters.problem.torsion_halfwave_transverse_supported`. Each case's adjacent `problem.yaml` provides its physical parameters.
 
-### 3.1 From individual sections to a continuous member
+### 1.6 Supports and axial displacement reference
 
-A Continuous Section Field (CSF) describes the cross-section of a structural member as a function of its longitudinal position. Instead of storing a separate geometry for every numerical element, CSF provides the physical section and the corresponding material properties at a requested station.
-
-For this example, the field is defined by two end sections, $S_0$ and $S_1$. Corresponding polygon vertices establish the section geometry along the member, while material properties are associated with the polygon domains. The field uses linear longitudinal variation of the vertex coordinates and of Young's modulus. The prismatic case is obtained simply by assigning the same values to both end sections; the same representation also admits the unequal end-section values introduced in Section 7.
-
-At any longitudinal position, the physical model provides:
-
-- the cross-sectional geometry $A(x)$ and its polygon domains $\Omega^k(x)$;
-- the location of their vertices and boundaries;
-- the material state and constitutive properties associated with each domain.
-
-The numerical codes obtain this information through the CSF interfaces. They do not need a separate definition of the beam dimensions or material variation in their own input files.
-
-CSF is not, by itself, the displacement solution or a finite element mesh. It provides the physical information from which the numerical models are constructed. In the CSF input convention the longitudinal coordinate is named `z`; the numerical solvers use $x$ for this direction. The coordinate mapping is $(x,y,z)_{\mathrm{solver}}=(Z,X,Y)_{\mathrm{CSF}}$.
-
-### 3.2 Separation of the three input levels
-
-The physical and numerical data are organised in three YAML files within each scenario:
-
-| File | Responsibility |
-|---|---|
-| `models/model_cuf.yaml` | CSF geometry and material distribution, including the defining end sections |
-| `problems/problem.yaml` | Physical problem: model reference, loaded surfaces and traction amplitude; the problem type identifies the support and loading contract |
-| `cases/case.yaml` | Numerical CSF-CUF configuration: transverse expansion, longitudinal discretisation, quadrature, solver settings, output and problem adapter reference |
-
-The name `model_cuf.yaml` is retained from the existing repository convention. Despite its name, this file describes the physical model used by both CSF-CUF and FEM3D; it is not a CUF-only numerical mesh.
-
-The physical problem is implemented by the installed, shared adapter `csf.cuf.adapters.problem.surface_halfwave_transverse_supported`. The adapter resolves the loaded polygon edges and provides the traction law and support prescription. It is not duplicated inside the individual scenario directories.
-
-The resulting organisation may be represented as follows:
-
-```text
-        models/model_cuf.yaml      problems/problem.yaml
-                  │                         │
-                  ▼                         ▼
-        Continuous Section Field    Shared problem adapter
-        Geometry and constitutive   Tractions and supports
-        properties                         │
-                  └────────────┬────────────┘
-                               │
-                      Common physical model
-                               │
-                ┌──────────────┴──────────────┐
-                ▼                             ▼
-         CSF-CUF formulation             FEM3D formulation
-         L9 transverse expansion         Independent H8 mesh
-         Longitudinal finite elements    OpenSees stdBrick
-                │                             │
-                ▼                             ▼
-           CUF checkpoint                FEM3D checkpoint
-                └──────────────┬──────────────┘
-                               ▼
-                     Verification and comparison
-                  Displacements, strains, stresses,
-                     sectional stress resultants
-```
-
-The two numerical models share the physical inputs, but they do not share their stiffness matrices, displacement solutions or numerical approximations.
-
-## 4. Numerical representations
-
-### 4.1 CSF-CUF formulation
-
-The Carrera Unified Formulation expresses the three-dimensional displacement field through a transverse expansion and a set of longitudinal unknowns. In the present implementation, the displacement field can be written schematically as
+Both load cases restrain the entire first and last cross-sections against transverse movement:
 
 $$
-\mathbf{u}(x,y,z)=\sum_{\tau=1}^{n_F}F_\tau(y,z;x)\,\mathbf{q}_\tau(x),
+ u_y(0,y,z)=u_z(0,y,z)=0,\qquad
+ u_y(L,y,z)=u_z(L,y,z)=0.
 $$
 
-where $F_\tau$ denotes a transverse expansion function and $\mathbf{q}_\tau$ contains its longitudinal displacement amplitudes. The explicit dependence on $x$ allows the transverse representation to follow the changing section geometry.
+The axial displacement `ux` is not clamped at either end. One additional condition fixes its otherwise arbitrary rigid-translation reference:
 
-The L9 expansion used here employs nine-node biquadratic Lagrange functions within each of the nine quadrilateral domains. Shared expansion points maintain displacement compatibility between neighbouring domains. The longitudinal amplitudes are discretised using Lagrange finite elements.
+$$
+ \frac{1}{L}\int_0^L u_x(x,0,0)\,dx=0.
+$$
 
-The following numerical configuration is selected for the initial prismatic case. It will be retained unchanged for the derived tapered configuration:
+In words, the mean axial displacement along the section reference line is set to zero. This is a numerical reference condition, not an additional physical axial support. The model is not a cantilever and does not fix all three displacement components at the ends.
 
-| Numerical setting | Value |
-|---|---|
-| Transverse basis | `lagrangeL9`, order 2, isoparametric mapping |
-| Transverse connectivity | Shared points |
-| Longitudinal discretisation | 10 uniform finite elements |
-| Longitudinal polynomial order | 6 |
-| Longitudinal Gauss order | 15 |
-| Material polynomial degree | 1 |
-| Sectional integration | Fixed polygon Gauss quadrature, order 12 |
-| MITC correction and assembly verification | Enabled |
-| Equilibration runs | 1–5 |
-| Checkpoint used for comparisons | `solution_eq1.cuf.npz` |
+### 1.7 Numerical settings held fixed
 
-The equilibration verification is part of the execution procedure and is used to assess the selected checkpoint. The quadrature order used later to recover and integrate sectional stresses is a separate postprocessing parameter, not a change to the stiffness assembly settings.
+Finite elements divide the beam length into intervals. Their polynomial order determines how the generalized displacements vary within each interval. This longitudinal discretization is separate from the cross-sectional domains.
 
-### 4.2 Three-dimensional OpenSees reference model
+| Setting | Bending: all six levels | Torsion: all six levels |
+|---|---|---|
+| Cross-sectional basis | `lagrangeL9`, order 2 | `lagrangeL9`, order 2 |
+| Mapping / connectivity | `isoparametric` / `shared_points` | `isoparametric` / `shared_points` |
+| Longitudinal elements | 5 | 12 |
+| Longitudinal polynomial order | 8 | 9 |
+| Longitudinal `gauss_order` | 15 | 15 |
+| `material_polynomial_degree` | 1 | 1 |
+| Sectional integration method | `fixed_gauss_polygon` | `fixed_gauss_polygon` |
+| Sectional `gauss_order` | 12 | 12 |
+| `solver.correctionMITC` | `false` | `true` |
+| `solver.verifyMITCAssembly` | `false` | `true` |
+| `solver.equilibration.iterations` | `[1, 2, 3]` | `[1, 2, 3, 4, 5]` |
+| Output adapter | `csf.cuf.adapters.output.carrera_post` | Same |
 
-The FEM3D model is constructed independently using eight-node hexahedral solid elements (`stdBrick`). The driver requests the geometry of the CSF polygons at the longitudinal mesh stations and discretises the quadrilateral domains into conforming solid elements. It does not use the CUF L9 expansion.
+Gaussian quadrature is the numerical procedure used to evaluate integrals; the table gives the requested input parameters. MITC means *Mixed Interpolation of Tensorial Components* and identifies the implemented strain-interpolation correction. For torsion, its assembly verification is also requested; inspect the solver diagnostics rather than inferring successful activation solely from the YAML.
 
-The material state is obtained from CSF at the volume centroid of each H8 element. The current OpenSees model assigns a homogeneous material to each individual element; hence the continuous material variation is approximated by a piecewise-constant numerical representation. The applied tractions are integrated over the actual discrete H8 surface. The same transverse support conditions are enforced. For the axial displacement reference, OpenSees first removes the rigid axial translation by fixing one axial degree of freedom, then shifts the solved axial displacements to satisfy the common mean-axial gauge. The driver checks that the artificial anchor does not introduce a significant axial reaction; the translation does not change strains or stresses.
+The equilibration values control algebraic scaling in the linear solver. Each requested value produces a separate solution checkpoint, identified by `eq1`, `eq2`, etc. These labels do not denote additional loads or time steps.
 
-The execution file adopts the following common baseline mesh for both scenarios:
+Torsion also explicitly requests `sampling.stations: [0.0, 0.1, 1.0]`, `displacement_samples: 201` and `stress_grid: 41`. These are output-sampling settings, not counts of longitudinal finite elements. The bending files do not explicitly set those sampling options; their effective defaults depend on the solver version.
 
-| H8 mesh parameter | Value |
-|---|---:|
-| Longitudinal subdivisions (`nx`) | 80 |
-| Transverse subdivisions per domain (`nu`, `nv`) | 6 × 6 |
-| Physical CSF domains | 9 |
-| Total H8 elements | 25,920 |
-| Native integration points per H8 element | 8 |
-| Native longitudinal Gauss planes | 160 |
+## Part 2 — How to reproduce the calculations
 
-The H8 model is a numerical reference, not an exact solution. Its mesh resolution and material sampling must be assessed independently of the CSF-CUF discretisation. The prescribed baseline is an execution and comparison configuration, rather than a demonstrated mesh-converged reference.
+### 2.1 Repository layout and prerequisites
 
-## 5. Execute the prismatic baseline
-
-### 5.1 Install the software and enter the benchmark family
-
-Use Section 1 of **Reproducibility - I-section benchmarks** for the installation procedure (`git clone --depth 1`, Python virtual environment, editable package installation and H8 dependencies). The full prerequisite checks are in [execution_commands_with_resultants.txt](execution_commands_with_resultants.txt). Do not use a sparse checkout: the package source and the benchmark data must be present. The shared FEM3D regression suite should pass before the structural analyses are started.
-
-The H8 dependencies and implementation are also described in [the H8 implementation and API documentation](fem3d_opensees/README_OpenSees_CSF_API.md).
-
-The tutorial initially requires only the following part of the benchmark directory:
+The relevant directory structure is:
 
 ```text
 I-Shape_benchmarks/
-├── README.md
-├── execution_commands_with_resultants.txt
-├── fem3d_opensees/                 # Shared H8 driver, audit and tests
-├── tools/                         # Shared comparison and verification tools
-└── I-Shape_prismatic_constant/    # Starting scenario
-    ├── models/
-    │   ├── model_cuf.yaml
-    │   └── action.yaml
-    ├── problems/problem.yaml
-    └── cases/case.yaml
+├── tools/
+│   ├── run_l9.py
+│   ├── fem_carrera_tables.py
+│   └── comparisons_tables.py
+└── I-Shape_tapered_variable/
+    ├── README.md
+    └── L9/
+        ├── L9_9/
+        ├── L9_15/
+        ├── L9_30/
+        ├── L9_60/
+        ├── L9_90/
+        └── L9_120/
 ```
 
-The scenario directory identifies the physical model. Filenames inside the directory are deliberately neutral, and all scenario input references are relative. The shared numerical implementation and postprocessors are outside the scenario root. The completed tapered reference snapshot is intentionally omitted from this initial logical tree; its presence in the checkout is not a prerequisite for solving the baseline or deriving a new configuration.
-
-### 5.2 Solve the prismatic problem
-
-From `cuf/I-Shape_benchmarks/`, with the virtual environment active, enter the prismatic scenario and prepare the output directories:
-
-```bash
-cd I-Shape_prismatic_constant
-mkdir -p output/cuf output/fem3d_opensees diagnostics plot_results
-```
-
-Solve CSF-CUF and verify the stability of its equilibration runs:
-
-```bash
-csf-cuf cases/case.yaml
-python ../tools/verify_cuf_eq_stability.py
-```
-
-Construct and solve the independent FEM3D model from the same physical inputs, then audit its equilibrium:
-
-```bash
-python ../fem3d_opensees/run_opensees_csf.py \
-    cases/case.yaml output/fem3d_opensees/solution.npz \
-    --nx 80 --nu 6 --nv 6
-
-python ../fem3d_opensees/check_opensees_residuals.py \
-    output/fem3d_opensees/solution.npz \
-    --output-dir diagnostics/fem3d_residuals
-```
-
-The two primary solution files are `output/cuf/solution_eq1.cuf.npz` and `output/fem3d_opensees/solution.npz`. The comparison and verification tools operate on these saved checkpoints. Consequently, the analyses can be postprocessed repeatedly without solving either numerical problem again.
-
-### 5.3 Complete the baseline verification
-
-Run the remaining steps of the common workflow in Section 2 of **Reproducibility - I-section benchmarks**, from the prismatic scenario directory. The workflow below lists its operations; the detailed arguments are in the companion guide and in the linked command file.
-
-| Workflow stage | Operation | Purpose |
-|---|---|---|
-| 1 | CSF-CUF solve and equilibration stability | Establish the beam solution and assess the selected checkpoint |
-| 2 | OpenSees H8 solve and equilibrium audit | Establish an independent numerical solution and inspect residuals |
-| 3 | Displacements at nodes and element centres | Compare both vector fields at common physical coordinates |
-| 4 | Longitudinal field profiles | Compare displacement, strain and stress along the member |
-| 5 | Transverse perimeter profiles and sectional maps | Examine the field distribution on the physical section |
-| Optional | Native Gauss stress comparison | Inspect stresses directly at the H8 integration points |
-| Case A only | L9 versus Maclaurin $N=18$ | Compare normalised displacement extrema with the prismatic Table 9 reproduction |
-| 6 | CUF resultants versus statics | Check the integral equilibrium of the recovered CUF stress field |
-| 7 | FEM3D resultants versus statics | Check the independently integrated native H8 stress resultants |
-| 8 | CUF, FEM3D and statics | Compare all three evaluations at common sections |
-
-Section 6 explains the interpretation of these checks. Inspect the results before deriving the tapered member. In particular, keep the baseline inputs, numerical settings and checkpoints available for later comparison. The present workflow uses H8 checkpoints only. It does not rely on the former scenario-local validation adapters or the legacy H20 comparison workflow. H20-specific postprocessors must not be used with the H8 solution files.
-
-Return to the benchmark family root before deriving Case B:
-
-```bash
-cd ..
-```
-
-## 6. Verification strategy
-
-The following verification procedure is first applied to the prismatic baseline and subsequently reused for the derived tapered model. The verification is organised in complementary stages. Agreement in one mechanical quantity does not, by itself, establish the accuracy of all other quantities.
-
-### 6.1 Numerical consistency and displacement fields
-
-The first stage assesses the stability of the CUF equilibration runs and verifies the OpenSees equilibrium residuals. The FEM3D audit distinguishes discrete nodal and global force equilibrium from local stress equilibrium and traction continuity. These checks serve different purposes and should not be interpreted interchangeably.
-
-The displacement comparison evaluates both numerical fields at identical physical coordinates, using FEM3D nodes and element centres. At the nodes it uses the solved FEM nodal displacements; at the element centres it evaluates the H8 shape functions at the natural origin $(0,0,0)$. These reference-element centres are not necessarily the geometric volume centroids used for material sampling. It reports absolute and relative errors, including the relative vector $L_2$ error. For paired samples $i$, define
-
-$$
-e_i=\left\|\mathbf{u}^{\mathrm{CUF}}_i-\mathbf{u}^{\mathrm{FEM}}_i\right\|_2,\qquad
-E_{L_2}=100\sqrt{\frac{\sum_i e_i^2}{\sum_i\|\mathbf{u}^{\mathrm{FEM}}_i\|_2^2}}\quad [\%].
-$$
-
-The longitudinal error plots (`error_vs_x_nodes.png` and `error_vs_x_centers.png`) show the RMS and maximum of $e_i$ in each longitudinal bin. They measure absolute vector-field discrepancies in millimetres, not the displacement components themselves. The element-centre sampling also supports a separate volume-quadrature-weighted error measure. Keep the two unweighted sampling populations and the volume-weighted measure distinct when comparing reports. Selected longitudinal profiles follow actual nodal trajectories of the member, which is particularly important for the tapered geometry. Off-symmetry points are included so that secondary transverse displacements are not masked by symmetry.
-
-For the prismatic member only, a further comparison is made between the normalised displacement extrema obtained using L9 and the CSF-CUF Maclaurin expansion of order $N=18$ from the repository's reproduction of Carrera and Giunta's Table 9. This compares two transverse expansion families. The reference file contains reproduced numerical results, not the original published values.
-
-### 6.2 Strain and stress fields
-
-The next stage examines the distribution of displacement, strain and stress, rather than reducing the solution to a single maximum displacement or global error measure.
-
-The main graphical representation comprises longitudinal profiles at polygon vertices and at points offset towards the interior, transverse perimeter profiles at selected sections, and sectional maps of the CUF field. The default transverse section is at $x=L/2$; other sections can be requested using the same postprocessor. The perimeter profiles preserve the separate material sides of polygon interfaces.
-
-In the boundary and perimeter comparisons, FEM3D stresses are reconstructed from the H8 displacement gradients and exported element material properties. The sectional maps produced by the current plotting module are CUF-only. A distinct optional diagnostic compares CUF stresses with native OpenSees integration-point stresses at their physical Gauss coordinates, without reconstructing the FEM3D stresses from displacements. The full Gauss-point overlays are retained as diagnostics rather than used as the primary longitudinal figures.
-
-### 6.3 Sectional stress resultants
-
-An additional verification concerns the forces and bending moment transmitted through each physical cross-section. These quantities test the integral mechanical consistency of a recovered stress field and can be evaluated independently of the detailed pointwise distribution.
-
-For a section with normal in the positive $x$ direction, the axial force $N$, transverse shear force $T_z$ and bending moment $M_y$ are defined as
-
-$$
-N(x)=\int_{A(x)}\sigma_{xx}\,\mathrm{d}A,\qquad
-T_z(x)=\int_{A(x)}\tau_{xz}\,\mathrm{d}A,\qquad
-M_y(x)=\int_{A(x)}z\,\sigma_{xx}\,\mathrm{d}A.
-$$
-
-The bending moment is evaluated about the fixed global $y$ axis through $z=0$, using the same convention in all three reference and numerical evaluations.
-
-**Static reference.** The prescribed surface traction and end supports determine the corresponding reactions and sectional resultants through force and moment equilibrium. This reference does not require the displacement solution or an assumed beam kinematic theory. For the present constant-width, straight ruled loaded surfaces, the equivalent line load has the form $q_z(x)=-q_0\sin(\pi x/L)$, with $q_0>0$ including the actual surface measure per unit longitudinal length. The resulting static reference is
-
-$$
-N(x)=0,\qquad
-T_z(x)=-\frac{q_0L}{\pi}\cos\left(\frac{\pi x}{L}\right),\qquad
-M_y(x)=-\frac{q_0L^2}{\pi^2}\sin\left(\frac{\pi x}{L}\right).
-$$
-
-The postprocessors obtain the load definition from the shared problem adapter rather than embedding these benchmark dimensions. The static reference is independent of the solved fields but shares the adapter's existing horizontal ruled-surface law. It therefore does not independently validate that geometric law.
-
-Three complementary checks are implemented:
-
-| Verification | Shared postprocessor | Method |
-|---|---|---|
-| CSF-CUF versus static equilibrium | `plot_cuf_N_T_M_from_npz.py` | Integrates stresses recovered as $\boldsymbol{\sigma}=\mathbf C\boldsymbol{\varepsilon}$ over the physical CSF section, without imposing stress equilibration during postprocessing. |
-| FEM3D versus static equilibrium | `plot_fem3d_N_T_M_from_npz.py` | Integrates the four native transverse H8 Gauss stresses on each axial integration plane with the corresponding transverse Jacobian. |
-| CSF-CUF versus FEM3D versus static equilibrium | `compare_cuf_fem3d_N_T_M.py` | Compares the independently integrated stress resultants at common physical longitudinal Gauss stations. |
-
-The CUF stress recovery uses kinematic strains, which need not coincide with the MITC-corrected strain representation used during assembly. Its transverse quadrature order is set to 4 in the execution file and should be checked independently for convergence. The FEM3D resultant integration uses native stresses, not a displacement-based stress reconstruction or a transverse mean of those stresses.
-
-Two longitudinal representations are available in the separate resultant tools. The `all-gauss` representation preserves the individual resultants on the 160 integration planes. The `element-average` representation reports the two-point quadrature average over each of the 80 longitudinal intervals. For a resultant $R$ this average is
-
-$$
-\overline R_i\approx\frac{R(x_i^-)+R(x_i^+)}{2},
-$$
-
-where $x_i^-$ and $x_i^+$ are the two Gauss stations of the interval. The corresponding theoretical resultants undergo the same operation. The CUF sampling intervals coincide with the uniform FEM3D layers in the supplied execution settings.
-
-The combined comparator retains the unaveraged, common Gauss stations. Layer averages are not local midpoint stresses, and opposite errors at the two integration planes can cancel. Consequently, the unaveraged diagnostics remain essential; the association of native stress values with their physical Gauss coordinates should be independently confirmed before interpreting systematic oscillations as an element-formulation effect. Excellent sectional resultant agreement also does not establish accuracy of every pointwise stress component.
-
-## 7. Derive a tapered member by changing the physical model only
-
-The baseline has now been analysed with two independent numerical formulations and a common verification procedure. The objective of the next step is not to implement a second benchmark program, but to change the physical member and reuse the complete computational process.
-
-### 7.1 Create a new scenario by copying the prismatic inputs
-
-The second scenario has the same input directory structure as the first. Only the name of its root directory distinguishes the new physical configuration and keeps the results separate.
-
-**This is the central demonstration of the tutorial.** The reader does not need a different CUF solver, a new OpenSees driver, or a new numerical case: starting from Case A, a **single CSF input file** is edited to create Case B. The repository already includes [I-Shape_tapered_variable](I-Shape_tapered_variable/) as the completed reference; create `I-Shape_tapered_variable_local` to demonstrate the transformation without overwriting it. The direct two-scenario execution in the Reproducibility guide is an alternative path for checking supplied results, not a substitute for this construction exercise.
-
-From `cuf/I-Shape_benchmarks/`, after completing the prismatic analysis and returning to the benchmark root, run:
-
-```bash
-mkdir I-Shape_tapered_variable_local
-cp -r I-Shape_prismatic_constant/models \
-      I-Shape_prismatic_constant/problems \
-      I-Shape_prismatic_constant/cases \
-      I-Shape_tapered_variable_local/
-cd I-Shape_tapered_variable_local
-```
-
-The first command creates the new scenario root; use a new directory name if it already exists. The second copies the three input directories, with their original filenames and relative references. Copy only these inputs, not the previously computed prismatic checkpoints, diagnostics or plots. The final command enters the new scenario. The usual execution procedure will create the result directories, exactly as for the prismatic case. The shared solvers, adapter and postprocessors are not copied.
-
-At this point the new scenario is still physically identical to the prismatic one:
+Every level follows this layout, illustrated for nine domains:
 
 ```text
-I-Shape_tapered_variable_local/
-├── models/
-│   ├── model_cuf.yaml
-│   └── action.yaml
-├── problems/
+L9_9/
+├── model.yaml
+├── tapered_bending/
+│   ├── case.yaml
 │   └── problem.yaml
-└── cases/
-    └── case.yaml
+└── tapered_torsion/
+    ├── case.yaml
+    └── problem.yaml
 ```
 
-### 7.2 Replace the physical model with the tapered configuration
+The file roles are:
 
-Open `models/model_cuf.yaml` inside the new scenario. Replace its entire contents with the following YAML, leaving the other input files untouched. This is the complete corrected [reference model](I-Shape_tapered_variable/models/model_cuf.yaml), including both end sections and all nine domains; it is not a fragment or a new numerical configuration.
-
-```yaml
-# Equivalent CSF physical model: nine quadrilateral CUF domains.
-# Units: mm, N, MPa.
-#
-# Starting from the prismatic constant-material model,
-# only the geometry and material properties of section S1
-# are modified.
-
-CSF:
-  sections:
-
-    # Initial section: unchanged from the prismatic model.
-    S0:
-      z: 0.0
-      polygons:
-        - name: top_flange_left
-          weight: 71700.0
-          vertices:
-            - [-33.3333333333333, 50]
-            - [-12.5, 50]
-            - [-12.5, 75]
-            - [-33.3333333333333, 75]
-        - name: top_flange_center
-          weight: 71700.0
-          vertices:
-            - [-12.5, 50]
-            - [12.5, 50]
-            - [12.5, 75]
-            - [-12.5, 75]
-        - name: top_flange_right
-          weight: 71700.0
-          vertices:
-            - [12.5, 50]
-            - [33.3333333333333, 50]
-            - [33.3333333333333, 75]
-            - [12.5, 75]
-        - name: web_bottom
-          weight: 71700.0
-          vertices:
-            - [-12.5, -50]
-            - [12.5, -50]
-            - [12.5, -16.666666666666668]
-            - [-12.5, -16.666666666666668]
-        - name: web_middle
-          weight: 71700.0
-          vertices:
-            - [-12.5, -16.666666666666668]
-            - [12.5, -16.666666666666668]
-            - [12.5, 16.666666666666668]
-            - [-12.5, 16.666666666666668]
-        - name: web_top
-          weight: 71700.0
-          vertices:
-            - [-12.5, 16.666666666666668]
-            - [12.5, 16.666666666666668]
-            - [12.5, 50]
-            - [-12.5, 50]
-        - name: bottom_flange_left
-          weight: 71700.0
-          vertices:
-            - [-33.3333333333333, -75]
-            - [-12.5, -75]
-            - [-12.5, -50]
-            - [-33.3333333333333, -50]
-        - name: bottom_flange_center
-          weight: 71700.0
-          vertices:
-            - [-12.5, -75]
-            - [12.5, -75]
-            - [12.5, -50]
-            - [-12.5, -50]
-        - name: bottom_flange_right
-          weight: 71700.0
-          vertices:
-            - [12.5, -75]
-            - [33.3333333333333, -75]
-            - [33.3333333333333, -50]
-            - [12.5, -50]
-
-    # =====================================================
-    # MODIFIED SECTION
-    #
-    # Clear web height:     100 -> 20 mm
-    # Total section height: 150 -> 70 mm
-    # Web Young's modulus:  71700 -> 51700 MPa
-    #
-    # Unchanged properties:
-    # - Member length
-    # - Flange width and thickness
-    # - Web thickness
-    # - Flange Young's modulus
-    # - Polygon names, ordering and connectivity
-    # =====================================================
-
-    S1:
-      z: 1000
-      polygons:
-
-        # GEOMETRY MODIFICATION: upper flange.
-        # Inner boundary: +50 -> +10 mm.
-        # Outer boundary: +75 -> +35 mm.
-        # Width, thickness and material remain unchanged.
-
-        - name: top_flange_left
-          weight: 71700.0
-          vertices:
-            - [-33.3333333333333, 10]
-            - [-12.5, 10]
-            - [-12.5, 35]
-            - [-33.3333333333333, 35]
-        - name: top_flange_center
-          weight: 71700.0
-          vertices:
-            - [-12.5, 10]
-            - [12.5, 10]
-            - [12.5, 35]
-            - [-12.5, 35]
-        - name: top_flange_right
-          weight: 71700.0
-          vertices:
-            - [12.5, 10]
-            - [33.3333333333333, 10]
-            - [33.3333333333333, 35]
-            - [12.5, 35]
-
-        # GEOMETRY AND MATERIAL MODIFICATION: web.
-        # Clear height reduced from 100 to 20 mm.
-        # The three equal-height domains are preserved.
-        # Web thickness remains 25 mm.
-        # Young's modulus reduced from 71700 to 51700 MPa.
-
-        - name: web_bottom
-          weight: 51700.0  # Modified Young's modulus
-          vertices:
-            - [-12.5, -10]
-            - [12.5, -10]
-            - [12.5, -3.3333333333333335]
-            - [-12.5, -3.3333333333333335]
-        - name: web_middle
-          weight: 51700.0  # Modified Young's modulus
-          vertices:
-            - [-12.5, -3.3333333333333335]
-            - [12.5, -3.3333333333333335]
-            - [12.5, 3.3333333333333335]
-            - [-12.5, 3.3333333333333335]
-        - name: web_top
-          weight: 51700.0  # Modified Young's modulus
-          vertices:
-            - [-12.5, 3.3333333333333335]
-            - [12.5, 3.3333333333333335]
-            - [12.5, 10]
-            - [-12.5, 10]
-
-        # GEOMETRY MODIFICATION: lower flange.
-        # Inner boundary: -50 -> -10 mm.
-        # Outer boundary: -75 -> -35 mm.
-        # Width, thickness and material remain unchanged.
-
-        - name: bottom_flange_left
-          weight: 71700.0
-          vertices:
-            - [-33.3333333333333, -35]
-            - [-12.5, -35]
-            - [-12.5, -10]
-            - [-33.3333333333333, -10]
-        - name: bottom_flange_center
-          weight: 71700.0
-          vertices:
-            - [-12.5, -35]
-            - [12.5, -35]
-            - [12.5, -10]
-            - [-12.5, -10]
-        - name: bottom_flange_right
-          weight: 71700.0
-          vertices:
-            - [12.5, -35]
-            - [33.3333333333333, -35]
-            - [33.3333333333333, -10]
-            - [12.5, -10]
-
-  # Unchanged isotropic constitutive law.
-  # Poisson's ratio remains constant throughout the member.
-  shear_weight_laws:
-    - 'iso(0.3)'
-```
-
-### 7.3 Understand the differences from the prismatic model
-
-Although the complete model file is provided above for convenience, the actual changes are limited to the geometry and material properties of the final section `CSF.sections.S1`. The initial section `S0` is identical to the prismatic model.
-
-| Physical quantity | Prismatic baseline | Derived tapered member |
-|---|---:|---:|
-| Length [mm] | 1000 | 1000 |
-| Clear web height [mm], S0 → S1 | 100 → 100 | 100 → 20 |
-| Total section height [mm], S0 → S1 | 150 → 150 | 150 → 70 |
-| Flange width [mm] | $200/3$ | $200/3$ |
-| Flange thickness [mm] | 25 | 25 |
-| Web thickness [mm] | 25 | 25 |
-| Flange Young's modulus [MPa] | 71,700 | 71,700 |
-| Web Young's modulus [MPa], S0 → S1 | 71,700 → 71,700 | 71,700 → 51,700 |
-| Poisson's ratio | 0.3 | 0.3 |
-
-**Geometry.** Each vertex is specified by a pair `[X, Y]` of transverse CSF coordinates, corresponding to solver coordinates `[y, z]`. In S1, the first coordinate of each vertex is unchanged; only the second coordinate changes. The flange width and thickness, the web thickness, the polygon names and the connectivity remain the same. The corresponding vertex coordinates in S1 change as follows:
-
-| Transverse coordinate at S1 | Prismatic [mm] | Tapered [mm] |
-|---|---:|---:|
-| Upper/lower outer flange faces | $\pm75$ | $\pm35$ |
-| Upper/lower inner flange faces (web ends) | $\pm50$ | $\pm10$ |
-| Internal web subdivision boundaries | $\pm16.666666666666668$ | $\pm3.3333333333333335$ |
-
-The longitudinal position `S1.z: 1000` and the outer lateral coordinates $\pm33.3333333333333$ mm remain unchanged. The new section therefore has a smaller web height, not thinner flanges or a narrower cross-section in the lateral direction.
-
-**Material.** Within S1, the `weight` value changes from `71700.0` to `51700.0` in the three web domains only: `web_bottom`, `web_middle` and `web_top`. For these isotropic elastic models the CSF polygon weight supplies Young's modulus. All six flange weights remain `71700.0`, and the common `shear_weight_laws: ['iso(0.3)']` definition remains unchanged.
-
-No new interpolation function is introduced in either numerical implementation. CSF already provides the intermediate geometry and material properties from the two end-section descriptions. With $s=x/L$, the new physical laws are
-
-$$
-h_w(x)=100-80s\ \mathrm{mm},\qquad h(x)=150-80s\ \mathrm{mm},
-$$
-
-$$
-E_w(x)=71700-20000s\ \mathrm{MPa},\qquad E_f(x)=71700\ \mathrm{MPa}.
-$$
-
-The same nine-domain topology is preserved as the member changes continuously along its length. This is a joint variation of geometry and web material, not an experiment designed to isolate their individual mechanical effects.
-
-To inspect the changes directly, run this optional comparison from the new scenario directory:
-
-```bash
-diff -u ../I-Shape_prismatic_constant/models/model_cuf.yaml models/model_cuf.yaml
-```
-
-The differences should be confined to S1 (a nonzero `diff` exit status is expected when files differ). The corrected reference uses the same flange width as the prismatic baseline, as established in commit `3613fbe1`. Previously generated checkpoints for the earlier 66 mm flange-width model must not be reused.
-
-All other inputs remain exactly as copied from the prismatic scenario:
-
-| Input or implementation | Action |
+| File | What it defines |
 |---|---|
-| Scenario root | New directory |
-| `models/model_cuf.yaml` | Replace with the complete model above; only S1 changes physically |
-| `models/action.yaml` | Retain unchanged |
-| `problems/problem.yaml` | Retain unchanged |
-| `cases/case.yaml` | Retain unchanged |
-| Shared problem adapter | Retain unchanged |
-| CUF transverse and longitudinal discretisations | Retain unchanged |
-| OpenSees H8 driver and mesh subdivision settings | Retain unchanged |
-| Comparison and verification scripts | Retain unchanged |
+| `model.yaml` | Cross-sectional geometry and material values at the two end sections |
+| `case.yaml` | Numerical approximation, integration, solver settings and output directory |
+| `problem.yaml` | Load parameters and reference to the shared physical model |
+| `tools/run_l9.py` | Sequential execution and bookkeeping for all twelve cases |
+| `tools/fem_carrera_tables.py` | Extracts and normalizes FEM displacement extrema from existing OpenSees H8 checkpoints |
+| `tools/comparisons_tables.py` | Reads the generated displacement-extrema TXT reports and writes Markdown comparison tables |
 
-Retaining the load description does not mean that the integrated force is artificially held constant: the shared traction law is evaluated on the new inclined physical surface. Likewise, the H8 mesh is regenerated with the same subdivision counts, not copied from the prismatic solution. The two stiffness matrices, numerical fields and static reference resultants are recomputed for the new physical configuration.
+The input chain is `case.yaml` → adjacent `problem.yaml` → `../model.yaml`. Keep these relative positions when moving files.
 
-### 7.4 Repeat the analysis with the same numerical procedure
+Before running:
 
-You are now inside the derived scenario, where all relative input and output paths have the same meaning as in the prismatic case. **Run exactly the same numerical and postprocessing commands as for Case A**, as documented in Section 2 of **Reproducibility - I-section benchmarks**. Because that guide's `run_benchmark` function accepts a directory name, it can also run the derived `I-Shape_tapered_variable_local` directory without modification. The first operations (shown below) prepare outputs and solve/check both models; continue with all the shared comparison stages afterwards.
+1. Use Linux and a Python environment containing a compatible CSF–CUF installation. The Python runner uses the POSIX `fcntl` module for locking and declares Python 3.8 or later; the solver may impose additional version requirements.
+2. Activate that environment using its normal activation procedure.
+3. Open a terminal in `I-Shape_benchmarks/`, the directory containing `tools/` and `I-Shape_tapered_variable/`.
+4. Check that the solver command can be found:
 
 ```bash
-mkdir -p output/cuf output/fem3d_opensees diagnostics plot_results
-
-csf-cuf cases/case.yaml
-python ../tools/verify_cuf_eq_stability.py
-
-python ../fem3d_opensees/run_opensees_csf.py \
-    cases/case.yaml output/fem3d_opensees/solution.npz \
-    --nx 80 --nu 6 --nv 6
-
-python ../fem3d_opensees/check_opensees_residuals.py \
-    output/fem3d_opensees/solution.npz \
-    --output-dir diagnostics/fem3d_residuals
+command -v csf-cuf
+python --version
 ```
 
-Both solvers obtain the new geometry and material distribution through the shared CSF model and the existing problem adapter. No modification to either numerical implementation is required.
+The first command should print the executable path. If it prints nothing, install or activate the required solver environment before continuing. An installation command is not prescribed here because the supplied benchmark inputs do not specify a package release or installation source.
 
-Once both numerical checkpoints are available, execute stages 3–8 of the Reproducibility guide: compare displacements, plot longitudinal and transverse fields, and recover the CUF, FEM3D and combined sectional resultants. Alternatively, return to `cuf/I-Shape_benchmarks/` and use the same `run_benchmark I-Shape_tapered_variable_local` invocation defined in that guide **instead of** the manual solver commands above (do not run both routes, since that would solve twice).
+**For a published run, record the software versions.** From the relevant Git checkout, record the commit identifier and any local changes; record the active Python environment as well:
 
-Because S0 is identical to the prismatic model, the same three initial profile points are now valid in both scenarios:
+```bash
+git rev-parse HEAD
+git status --short
+python -m pip freeze
+```
+
+Keep these outputs with the results, and record the CSF–CUF source revision separately if it is installed from another checkout. Package listings alone do not identify all native numerical-library versions. The provided inputs do not pin a complete execution environment or establish bit-for-bit reproducibility across machines.
+
+### 2.2 Run a case manually
+
+For example, to run the nine-domain bending case from `I-Shape_benchmarks/`:
+
+```bash
+csf-cuf I-Shape_tapered_variable/L9/L9_9/tapered_bending/case.yaml
+```
+
+The solver reads the case, resolves its problem and model files, assembles the numerical system and writes the requested solutions. Follow the terminal messages for errors and numerical diagnostics. Do not change the YAML paths or numerical settings merely to launch the case from the repository root.
+
+The twelve individual commands are listed below. Run the commands for the cases you need; each invocation handles all equilibration values requested in that case.
+
+**Bending:**
+
+```bash
+csf-cuf I-Shape_tapered_variable/L9/L9_9/tapered_bending/case.yaml
+csf-cuf I-Shape_tapered_variable/L9/L9_15/tapered_bending/case.yaml
+csf-cuf I-Shape_tapered_variable/L9/L9_30/tapered_bending/case.yaml
+csf-cuf I-Shape_tapered_variable/L9/L9_60/tapered_bending/case.yaml
+csf-cuf I-Shape_tapered_variable/L9/L9_90/tapered_bending/case.yaml
+csf-cuf I-Shape_tapered_variable/L9/L9_120/tapered_bending/case.yaml
+```
+
+**Torsion:**
+
+```bash
+csf-cuf I-Shape_tapered_variable/L9/L9_9/tapered_torsion/case.yaml
+csf-cuf I-Shape_tapered_variable/L9/L9_15/tapered_torsion/case.yaml
+csf-cuf I-Shape_tapered_variable/L9/L9_30/tapered_torsion/case.yaml
+csf-cuf I-Shape_tapered_variable/L9/L9_60/tapered_torsion/case.yaml
+csf-cuf I-Shape_tapered_variable/L9/L9_90/tapered_torsion/case.yaml
+csf-cuf I-Shape_tapered_variable/L9/L9_120/tapered_torsion/case.yaml
+```
+
+**Existing outputs may be overwritten.** Preserve a previous campaign before rerunning into the same output directories. The Python runner's lock does not prevent a separately launched manual solver from writing to the same case.
+
+### 2.3 One-time path check for the Python runner
+
+The runner is stored in [`../tools/run_l9.py`](../tools/run_l9.py), whereas the case folders are under `I-Shape_tapered_variable/L9/`.
+
+**The supplied runner revision sets `ROOT = Path(__file__).resolve().parent`. That expression points to `tools/`, so it is not compatible with the layout above without a correction.** Before using the commands in the next section, replace that assignment in `tools/run_l9.py` with:
+
+```python
+ROOT = (
+    Path(__file__).resolve().parent.parent
+    / "I-Shape_tapered_variable"
+    / "L9"
+)
+```
+
+This changes case discovery, the subprocess working directory and the location of runner logs and lock files. It does not change the physical model or solver settings. Merely changing the terminal's current directory cannot fix the original assignment, because it is based on the script's own location.
+
+The runner already lists all six levels in `LEVELS = (9, 15, 30, 60, 90, 120)` and both load families in `LOADS = {"bending": 3, "torsion": 5}`. No additional level needs to be added to those lists.
+
+### 2.4 Run the complete campaign with one command
+
+After the path correction, from `I-Shape_benchmarks/` run:
+
+```bash
+python tools/run_l9.py all --fail-fast
+```
+
+The runner executes the twelve cases **sequentially**: nine-domain bending, nine-domain torsion, then the same pair at 15, 30, 60, 90 and 120 domains. It waits for each solver process before starting the next. `--fail-fast` stops the campaign after its first failed case.
+
+The `all` mode reruns every case and may overwrite existing checkpoints. Without `--fail-fast`, the runner continues to later cases after a failure and returns an unsuccessful overall status if a failure occurred. Omitting the mode defaults to `all`; use an explicit mode to avoid accidental reruns.
+
+Two other modes are useful:
+
+| Command | Behaviour |
+|---|---|
+| `python tools/run_l9.py status` | Checks expected checkpoint files and incomplete-run markers without launching the solver. It still creates a timestamped log directory. |
+| `python tools/run_l9.py missing --fail-fast` | Runs a whole case if at least one expected checkpoint is absent or empty, or an incomplete-run marker is present. Otherwise skips that case. |
+
+`missing` resumes a campaign at **case level**, not from the last completed internal solver iteration. If one checkpoint is missing, all requested equilibration settings for that case are rerun.
+
+Do not use `status` as a physical validation test. A case counted as complete has the expected nonempty files and no incomplete marker; the runner does not open those files to check their arrays or compare them with the current input parameters. If the inputs have changed, `missing` alone may retain old results. Use a deliberate fresh campaign or `all` instead.
+
+### 2.5 Output files and expected counts
+
+Each case writes its solution checkpoints to its own `output/solution/` directory. For nine domains, the expected names are:
 
 ```text
-(y, z) = (-33.3333333333, 75)
-(y, z) = ( 33.3333333333, 75)
-(y, z) = (  4.16666666667, -62.5)
+L9_9/tapered_bending/output/solution/
+├── tapered_bending_L9_9_eq1.cuf.npz
+├── tapered_bending_L9_9_eq2.cuf.npz
+└── tapered_bending_L9_9_eq3.cuf.npz
+
+L9_9/tapered_torsion/output/solution/
+├── tapered_torsion_L9_9_eq1.cuf.npz
+├── tapered_torsion_L9_9_eq2.cuf.npz
+├── tapered_torsion_L9_9_eq3.cuf.npz
+├── tapered_torsion_L9_9_eq4.cuf.npz
+└── tapered_torsion_L9_9_eq5.cuf.npz
 ```
 
-The longitudinal trajectories follow the actual physical mesh; the coordinates are initial points, not constant transverse coordinates along a tapered member. The corrected command file uses these same arguments for both scenarios.
+These paths are relative to `I-Shape_tapered_variable/L9/`. Other levels replace `9` in both directory and case name with their domain count. The `.npz` extension identifies a NumPy archive used here as a numerical solution checkpoint.
 
-Repeat the complete shared verification sequence:
+| Load family | Cases | Checkpoints per case | Expected checkpoints |
+|---|---:|---:|---:|
+| Bending | 6 | 3 | 18 |
+| Torsion | 6 | 5 | 30 |
+| **Total** | **12** | — | **48** |
 
-| Workflow stage | Operation |
-|---|---|
-| 1 | CSF-CUF solve and equilibration stability |
-| 2 | OpenSees H8 solve and equilibrium audit |
-| 3 | Vector displacement comparison at nodes and element centres |
-| 4 | Longitudinal displacement, strain and stress profiles |
-| 5 | Transverse perimeter profiles and CUF sectional maps |
-| Optional | Native H8 Gauss stress comparison |
-| 6 | CUF resultants versus static equilibrium |
-| 7 | FEM3D resultants versus static equilibrium |
-| 8 | Combined CUF, FEM3D and static resultant comparison |
+These are expected outputs of a complete campaign, not a claim that a particular checkout already contains them or that a new campaign has succeeded. Previously generated checkpoint files do not, by themselves, establish which software revision or input files produced them.
 
-The auxiliary Maclaurin $N=18$ Table 9 comparison remains restricted to the prismatic case. Every other verification is repeated using the new physical model, with the same numerical and postprocessing settings. The corresponding plots and reports are written under the new scenario root.
+The runner executes the solvers only. It does **not** automatically calculate RMS comparison tables or generate the longitudinal and transverse comparison plots. Section 2.7 explains how to obtain the FEM reference extrema. The separate comparison-table step in Section 2.8 compares reported displacement extrema, not RMS fields.
 
-### 7.5 Reproduce the final configuration directly (optional)
+### 2.6 Logs, interruption and success criteria
 
-The user-created scenario is the main tutorial route. For a direct reproduction of the final model without performing the tutorial edit, the repository also supplies [I-Shape_tapered_variable](I-Shape_tapered_variable/), containing the same input organisation and the completed S1 changes. From the benchmark family root, use the same function from the Reproducibility guide: `run_benchmark I-Shape_tapered_variable`. Compare the generated file `I-Shape_tapered_variable_local/models/model_cuf.yaml` to the supplied reference model with `diff -u` to check the single-file transformation. Use fresh output directories for the corrected geometry.
+With `ROOT` corrected as above, every runner invocation creates:
 
-The supplied directory is a convenience for reproducing published results and checking the independently edited YAML. **The main lesson remains that Case B is obtained from Case A by editing `models/model_cuf.yaml` alone**; the numerical inputs, physical problem adapter, solver code and verification workflow are not rewritten.
+```text
+I-Shape_tapered_variable/L9/logs/<timestamp>/
+├── run.log
+├── summary.csv
+└── L9_<N>_<load>.log
+```
 
-## 8. Organisation and interpretation of the results
+`run.log` records campaign messages and solver output. `summary.csv` records case status, timing, exit code, number of nonempty checkpoints and number updated. A separate case log is created only for a case that the runner attempts to execute; skipped cases and status-only checks do not get those individual logs.
 
-The prismatic baseline and the derived tapered scenario write their own diagnostics and graphical outputs, using the same relative paths. This makes the presentation of their results directly comparable without conflating the two different physical solutions. The principal locations are:
+For an executed case to receive status `OK`, the runner requires:
 
-| Output location (relative to a scenario) | Contents |
-|---|---|
-| `diagnostics/cuf_eq_stability/` | Equilibration stability report |
-| `diagnostics/fem3d_residuals/` | FEM3D discrete and local equilibrium audits |
-| `diagnostics/displacement_comparison_custom/` | Displacement errors and selected longitudinal profiles |
-| `plot_results/longitudinal/` | Longitudinal field comparisons |
-| `plot_results/transverse/` | Transverse perimeter profiles and CUF maps |
-| `plot_results/gauss/` | Optional native Gauss stress comparison |
-| `diagnostics/cuf_section_resultants/` | CUF versus static reference, local and interval-average results |
-| `diagnostics/fem3d_section_resultants/` | FEM3D versus static reference, local and interval-average results |
-| `diagnostics/section_resultants/` | Combined three-way comparison at common stations |
+1. A solver exit code of zero.
+2. Every expected checkpoint to exist and be nonempty.
+3. Every expected checkpoint's filesystem signature to differ from its pre-run signature.
 
-The resultant tools save graphical comparisons, CSV and NPZ data, and Markdown and JSON summaries. Their individual plots show the numerical resultants and the static reference together with their residuals. Because the theoretical axial force is zero, its agreement is assessed through absolute residuals rather than a relative percentage. The relative $L_2$ errors for nonzero resultants complement the absolute RMS and maximum residuals.
+The signature uses inode, size and modification/change timestamps, not a content hash. This check detects missing or apparently unchanged outputs; it is not a numerical correctness test or a complete provenance check.
 
-For a reproducible interpretation, the repository revision, package versions, physical input files, numerical settings and checkpoint selection should be recorded with the results. Mesh convergence and postprocessing quadrature convergence should be established before assigning reference accuracy or drawing conclusions about the relative performance of the two numerical methods. The present execution procedure provides a common baseline for those subsequent studies; it is not itself a convergence campaign.
+Before launching a case, the runner creates `output/.run_l9_incomplete` in that case. It removes the marker only after the execution checks succeed. If a run fails or is interrupted, inspect its logs and use `missing` to rerun the affected case. Do not remove the marker merely to make the case appear complete.
 
-For a concise presentation, retain the same set of displacement-error plots, representative longitudinal and transverse profiles, sectional maps and sectional-resultant comparisons for each configuration. Use the same sampling mode, error definition, stress-recovery convention and units when reporting corresponding results. These comparisons evaluate each numerical solution against its own physical configuration; differences in absolute displacement between the two structures are physical responses, not numerical errors.
+The `.run_l9.lock` file under `I-Shape_tapered_variable/L9/` supports a process lock preventing simultaneous executing instances of this Python runner in the same study directory. The file may remain after a run; its presence alone does not mean a process is active. It does not coordinate independent manual solver commands or other launchers.
 
-The corrected tapered geometry requires fresh CUF and H8 solutions and new postprocessing outputs. Earlier results for the 66 mm flange-width version must not be presented as results for the current model. This README defines the procedure and the interpretation of the checks, rather than claiming new numerical results that have not yet been regenerated.
+Finally, separate **execution success** from **scientific validation**. A complete set of 48 files shows that the requested outputs were produced according to the runner's checks. Assessing physical accuracy requires additional examination of solver diagnostics, numerical sensitivity and suitable independent references. Retain the input files, software revisions, logs and results together when using a campaign as supporting material for a scientific article.
 
-## 9. Reusing the infrastructure for another physical scenario
+### 2.7 Calculate the FEM 3D reference values
 
-The one-file derivation in Section 7 illustrates how further compatible I-section scenarios can be created by copying the executable input tree into a new scenario root and retaining the shared tools. The geometry and material distribution are modified in `models/model_cuf.yaml`, supported load parameters in `problems/problem.yaml`, and the CUF discretisation in `cases/case.yaml`. The H8 mesh resolution is controlled independently through the driver command-line options.
+Use [`../tools/fem_carrera_tables.py`](../tools/fem_carrera_tables.py) to obtain the normalized displacement extrema from **existing FEM 3D/OpenSees H8 solutions**. This is a postprocessing step: it does not solve a new FEM problem or use CUF displacement results. It requires NumPy and a compatible CSF–CUF installation, including the Carrera output adapter.
 
-No change to the common numerical implementation is required for compatible changes of geometry and material. A new loading law, support contract or unsupported section topology may require an extension of the corresponding shared adapter or mesher. In particular, the current H8 driver is intended for conforming convex quadrilateral CSF domains with matching full-edge interfaces and supported physical problem contracts.
+The utility reads the FEM nodal coordinates and displacements, transforms the components to the report axes, selects the requested extrema and applies the normalization and display scales. It obtains those definitions from the same `_report_spec` function used by the CSF–CUF output adapter, using the model and problem identified by the FEM checkpoint. This shares the reporting convention, not the numerical displacement solution.
 
-The central feature of this benchmark family is the distinction between the physical description of a structural member and the numerical methods used to solve it. Starting from a verified homogeneous prismatic beam, the reader creates a tapered member with variable web material by changing a single physical input file, specifically the geometry and constitutive properties of S1. The CUF and H8 implementations, the problem definition, the numerical settings and the verification procedures remain common. The result is one reusable analysis process demonstrated through two successive physical configurations, rather than two independently coded benchmark applications.
+#### Use the tapered checkpoints, not the prismatic ones
 
-## Further documentation
+For the scenario in Part 1, the reference checkpoints are under:
 
-- **[Reproducibility - I-section benchmarks](reproducibility.md)** — the common two-scenario execution workflow (same `run_benchmark` function and identical analysis parameters).
-- **[Complete installation, execution and verification commands](execution_commands_with_resultants.txt)** — detailed and optional commands.
-- [Prismatic constant-material scenario](I-Shape_prismatic_constant/README.md) — the starting configuration.
-- [Tapered variable-material scenario](I-Shape_tapered_variable/README.md) — the supplied final configuration corresponding to the model transformation in Section 7.
-- [OpenSees H8 implementation and CSF API documentation](fem3d_opensees/README_OpenSees_CSF_API.md).
+```text
+I-Shape_convergence_study/results/reproduction/fem_bending/B2/solution.npz
+I-Shape_convergence_study/results/reproduction/fem_torsion/T2/solution.npz
+```
 
-Carrera, E., and Petrolo, M. (2012). *Refined beam elements with only displacement variables and plate/shell capabilities*. Meccanica, 47, 537–556.
+These are the tapered-case paths used by the supplied convergence-study launcher. The corresponding physical model is `I-Shape_convergence_study/models/model_cuf.yaml`; its two end sections and material weights match the 15-domain tapered model in this study. The bending and torsion problem files are respectively `problems/bending_problem.yaml` and `problems/torsion_halfwave.yaml` within the convergence-study directory.
 
-- DOI: [10.1007/s11012-011-9466-5](https://doi.org/10.1007/s11012-011-9466-5)
-- [Open-access author manuscript](https://iris.polito.it/handle/11583/2429994)
-- [Erratum](https://doi.org/10.1007/s11012-012-9539-0) (Meccanica, 47, 1049, 2012; contents not assessed here).
+**Do not substitute the similarly named checkpoints under `results/reproduction/fem_prismatic/`.** Those use `model_cuf_prism_p15.yaml`, with constant section geometry and material, and describe a different physical problem. A shared label such as B2 or T2 does not make the checkpoints interchangeable.
+
+The checkpoint files must already exist. Calculating their reference extrema does not generate the FEM solutions, check their equilibrium residuals or establish mesh convergence.
+
+#### Extract bending and torsion extrema
+
+From `I-Shape_benchmarks/`, run:
+
+```bash
+python3 tools/fem_carrera_tables.py I-Shape_convergence_study/results/reproduction/fem_bending/B2/solution.npz
+python3 tools/fem_carrera_tables.py I-Shape_convergence_study/results/reproduction/fem_torsion/T2/solution.npz
+```
+
+Each invocation prints the source checkpoint, model and problem paths, mesh divisions, node count, normalized values and the nodal locations of the selected extrema. Verify these identifiers before using the numbers.
+
+Alternatively, process both checkpoints in one invocation and save the terminal report:
+
+```bash
+python3 tools/fem_carrera_tables.py \
+  I-Shape_convergence_study/results/reproduction/fem_bending/B2/solution.npz \
+  I-Shape_convergence_study/results/reproduction/fem_torsion/T2/solution.npz \
+  > I-Shape_tapered_variable/fem_reference_tables.txt
+```
+
+This writes a plain-text report, not a new numerical checkpoint. Shell redirection overwrites an existing report with that name.
+
+#### Understand the reported extrema
+
+The component mapping is `ux_report = -uz_FEM`, `uy_report = uy_FEM`, and `uz_report = ux_FEM`. Normalization then follows the model-dependent report specification. The selected operations are:
+
+| Report | ux criterion | uy criterion | uz criterion |
+|---|---|---|---|
+| Bending / Table 9 | Signed maximum | Maximum absolute value | Signed maximum |
+| Torsion / Table 10 | Maximum absolute value | Maximum absolute value | Signed maximum |
+
+Follow the printed `criterion` column rather than assuming all three operations take absolute values. Each component is selected independently and may reach its extremum at a different node.
+
+For a valid standard eight-node brick (H8), each displacement component inside an element is a convex combination of its nodal values: the interpolation weights are nonnegative and sum to one. Its component extrema can therefore be found at mesh nodes without an extra sampling grid. This describes extrema of the **discrete H8 displacement field**, not exact extrema of the continuum solution. It does not extend automatically to stress fields or higher-order elements.
+
+The utility expects checkpoint status `solved_opensees` and validates the coordinate/displacement arrays. A matching status string is not, by itself, independent certification of the mesh formulation or physical model.
+
+#### Recorded tapered-case reference values
+
+The following numbers are transcribed from the recorded terminal reports for the tapered B2 and T2 checkpoints. They are not newly computed results from preparing this document.
+
+| FEM reference | nx | nu | nv | Nodes |
+|---|---:|---:|---:|---:|
+| Bending B2 | 320 | 4 | 4 | 92,769 |
+| Torsion T2 | 80 | 8 | 8 | 85,617 |
+
+Here `nx` is the number of mesh divisions along the beam; `nu` and `nv` are the subdivisions of each cross-sectional quadrilateral in its two local directions. They are not node counts. `Nodes` is the total number of assembled FEM mesh nodes.
+
+| Load | First normalized value | Second normalized value | Third normalized value |
+|---|---:|---:|---:|
+| Bending B2: `10 ux*`, `1000 abs(uy*)`, `100 uz*` | 9.999964 | 5.378937 | 18.784846 |
+| Torsion T2: `10 abs(ux*)`, `10 abs(uy*)`, `100 uz*` | 3.053334 | 4.908348 | 5.174285 |
+
+Use the six-decimal `FEM3D` row, not the shortened `Three decimals` row, as input to the comparison script. These values belong to the identified campaign. Re-extract them if the FEM solution, physical inputs or postprocessor revision changes. The reporting utility does not by itself establish that B2 and T2 are sufficiently refined for every quantity being compared.
+
+#### If a checkpoint was moved to another machine
+
+The checkpoint stores paths to the model and problem YAML. If those original paths no longer exist, provide the relocated files explicitly. For bending:
+
+```bash
+python3 tools/fem_carrera_tables.py \
+  I-Shape_convergence_study/results/reproduction/fem_bending/B2/solution.npz \
+  --model I-Shape_convergence_study/models/model_cuf.yaml \
+  --problem I-Shape_convergence_study/problems/bending_problem.yaml
+```
+
+For torsion, use its checkpoint and `I-Shape_convergence_study/problems/torsion_halfwave.yaml`. The options `--model` and `--problem` are supported with **one checkpoint at a time**.
+
+Overrides must point to the same physical definitions used to generate the FEM solution. The utility cannot establish that correspondence merely from relocated filenames. In particular, do not override a prismatic checkpoint with the tapered model: doing so changes the reporting inputs, not the FEM solution, and would produce an inconsistent comparison.
+
+### 2.8 Generate the Markdown comparison tables
+
+After solving, use [`../tools/comparisons_tables.py`](../tools/comparisons_tables.py) to assemble the reported displacement extrema into tables suitable for GitHub. This section describes version **`1.2-directory-english`**, corresponding to the supplied comparison script. Store it under the repository name `tools/comparisons_tables.py`. It requires **Python 3.9 or later** and no third-party packages.
+
+From `I-Shape_benchmarks/`, check the version and available options:
+
+```bash
+python tools/comparisons_tables.py --version
+python tools/comparisons_tables.py --help
+```
+
+#### What the program reads
+
+The input must be an **existing directory**, not a ZIP or TAR archive. The program searches that directory recursively for files with these names:
+
+```text
+I-Shape_tapered_variable/L9/L9_9/tapered_bending/output/solution/table9_style_eq1.txt
+I-Shape_tapered_variable/L9/L9_9/tapered_torsion/output/solution/table10_style_eq1.txt
+```
+
+The same pattern applies to the other levels and requested equilibrations. These TXT reports are written by the `carrera_post` output adapter; they are separate from the `.cuf.npz` checkpoints. Having checkpoint files alone is not sufficient for this table-generation step.
+
+`table9` identifies the bending report format and `table10` the torsion report format. These names do not establish that a tapered, variable-material case reproduces the original prismatic, constant-material publication benchmark.
+
+Each report must have exactly one ancestor directory named `L9_<integer>`. The program discovers levels automatically, so it includes `L9_9` without a hard-coded change. Use the directory of a single intended campaign: unrelated backup reports under the same search root may also be read.
+
+The program extracts the three numbers from the report's global `CSF-CUF` summary row. It **does not read the numerical checkpoint arrays, reconstruct the displacement field, search for new extrema or normalize the results again**.
+
+#### Supply compatible FEM reference values
+
+FEM means *finite element method*; here it identifies the independently supplied three-dimensional numerical reference. You must provide two triples of reference values, one for bending and one for torsion. Both options are mandatory in this script version, even if reports for only one load family are present.
+
+These triples must already match the **report's component order, axes, extremum definitions, normalization and display multipliers**. They are not raw displacements in millimetres. The output column conventions are:
+
+| Load family | First value | Second value | Third value |
+|---|---|---|---|
+| Bending | `10 ux*` | `1000 abs(uy*)` | `100 uz*` |
+| Torsion | `10 abs(ux*)` | `10 abs(uy*)` | `100 uz*` |
+
+The asterisk denotes the normalized displacement used by the source report. `abs` denotes an absolute-value extremum. The script retains the printed values and applies no additional multipliers. Consult the source report and the corresponding postprocessor revision for the normalization formula and extremum criterion; a heading alone is not a substitute for that definition.
+
+**Axis warning:** the Carrera-style report uses a different component convention from the solver coordinates in Section 1.2. In the inspected `carrera_post` implementation, the displacement mapping is `ux_report = -uz_solver`, `uy_report = uy_solver`, and `uz_report = ux_solver`, before normalization and extremum selection. The comparison script does not perform this mapping. Prepare the FEM values using the same convention as the reports being compared.
+
+Matching the axes is not enough: verify that the FEM model represents the same geometry, material variation, loads and supports. The script cannot check these physical conditions or establish FEM mesh convergence. Reference numbers from another example must not be reused merely because they appear in a script docstring.
+
+#### Run the comparison
+
+For the recorded **tapered** FEM campaign in Section 2.7, use the six-decimal reference triples as follows, from `I-Shape_benchmarks/`:
+
+```bash
+python3 tools/comparisons_tables.py I-Shape_tapered_variable/L9 \
+  --eq 3 \
+  --fem-bending 9.999964 5.378937 18.784846 \
+  --fem-torsion 3.053334 4.908348 5.174285 \
+  --bending-label "FEM 3D tapered B2 (320 x 4 x 4)" \
+  --torsion-label "FEM 3D tapered T2 (80 x 8 x 8)" \
+  -o I-Shape_tapered_variable/comparison_tables_eq3.md
+```
+
+For another campaign, first regenerate its reference values with `fem_carrera_tables.py`, then replace both triples and the reference labels. All six values must be finite and nonzero because they are used as divisors. Do not replace them with the earlier prismatic-case values.
+
+This selects **eq3**, which is requested by both load families. It is an explicit selection for a reproducible comparison, not a claim that eq3 is the most accurate setting. The output is a Markdown file in the scenario directory. Missing parent output directories are created automatically; an existing output file is overwritten. Without `-o`, the report is printed in the terminal instead.
+
+The labels in the command are descriptive only. Replace them with identifiable reference-model names when available and retain the FEM source paths, normalization procedure and exact input triples with the campaign records. If labels are omitted, the script defaults to `FEM 3D B2` and `FEM 3D T2`; those defaults do not prove which reference model the entered values came from.
+
+#### Equilibration policy and completeness
+
+With `--eq 3`, only TXT files ending in `_eq3.txt` are selected. A complete six-level campaign supplies **12 such reports**, one for each load/level pair.
+
+If `--eq` is omitted, the program reads all available equilibrations. For a complete campaign that means **48 reports**, grouped into **12 distinct load/level triples**. For each group, the three numbers parsed from all printed summary rows must be equal, with no numerical tolerance. If they differ, the program stops rather than averaging them or choosing one silently. Select an equilibration explicitly when that occurs.
+
+Equal printed extrema do not imply equal full numerical solutions: the reports are already rounded. The program also does not enforce the presence of all six levels or every expected equilibration. Missing levels may be absent from the output, and a missing load family is explicitly reported. Check the reported number of input files and the listed levels before treating a table as a complete study.
+
+#### Read the resulting tables correctly
+
+When both load families are available, the output contains four tables:
+
+1. Bending: normalized reported extrema and the supplied FEM triple.
+2. Bending: signed percentage differences relative to FEM.
+3. Torsion: normalized reported extrema and the supplied FEM triple.
+4. Torsion: signed percentage differences relative to FEM.
+
+For each component, the program calculates:
+
+```text
+signed difference (%) = 100 × (CSF-CUF value / FEM value − 1)
+```
+
+For a positive FEM reference, a positive percentage means that the CSF–CUF value is greater than the reference; a negative percentage means it is smaller. More generally, the sign describes the signed ratio relative to one and should not be interpreted as a magnitude error for negative reference values. The program accepts finite, nonzero signed references and does not take absolute values when computing this ratio. Normalized values are displayed to six decimal places; percentages are calculated from the parsed input values before display formatting and shown to three decimal places.
+
+These are comparisons of **reported global extrema**, which can occur at different physical positions. They are **not pointwise errors, displacement-field RMS values or volume-integrated errors**. Smaller changes between refinement levels indicate stabilization of the selected reported extrema, not proof of full-field convergence or exact agreement with the physical solution.
