@@ -450,6 +450,8 @@ python3 tools/fem_carrera_tables.py \
   --problem I-Shape_convergence_study/problems/bending_problem.yaml
 ```
 
+[View the comparison tables](comparison_tables.md)
+
 For torsion, use its checkpoint and `I-Shape_convergence_study/problems/torsion_halfwave.yaml`. The options `--model` and `--problem` are supported with **one checkpoint at a time**.
 
 Overrides must point to the same physical definitions used to generate the FEM solution. The utility cannot establish that correspondence merely from relocated filenames. In particular, do not override a prismatic checkpoint with the tapered model: doing so changes the reporting inputs, not the FEM solution, and would produce an inconsistent comparison.
