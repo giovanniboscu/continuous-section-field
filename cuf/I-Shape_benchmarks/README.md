@@ -451,7 +451,7 @@ python3 tools/fem_carrera_tables.py \
 ```
 
 
-[View the comparison tables](comparison_tables.md)
+
 
 For torsion, use its checkpoint and `I-Shape_convergence_study/problems/torsion_halfwave.yaml`. The options `--model` and `--problem` are supported with **one checkpoint at a time**.
 
@@ -515,6 +515,8 @@ python3 tools/comparisons_tables.py I-Shape_tapered_variable/L9 \
   --torsion-label "FEM 3D tapered T2 (80 x 8 x 8)" \
   -o I-Shape_tapered_variable/comparison_tables_eq3.md
 ```
+
+[View the comparison tables](comparison_tables.md)
 
 For another campaign, first regenerate its reference values with `fem_carrera_tables.py`, then replace both triples and the reference labels. All six values must be finite and nonzero because they are used as divisors. Do not replace them with the earlier prismatic-case values.
 
