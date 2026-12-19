@@ -450,6 +450,7 @@ python3 tools/fem_carrera_tables.py \
   --problem I-Shape_convergence_study/problems/bending_problem.yaml
 ```
 
+
 [View the comparison tables](comparison_tables.md)
 
 For torsion, use its checkpoint and `I-Shape_convergence_study/problems/torsion_halfwave.yaml`. The options `--model` and `--problem` are supported with **one checkpoint at a time**.
