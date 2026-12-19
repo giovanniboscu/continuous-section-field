@@ -57,3 +57,10 @@ The tables compare the three global displacement extrema already printed in the 
 | L9_60 | -0.134 | -0.026 | -0.037 |
 | L9_90 | -0.051 | +0.055 | +0.073 |
 | L9_120 | -0.027 | +0.080 | +0.108 |
+
+
+## Discussion of numerical results
+
+For a detailed discussion of the displacement-extrema comparison,
+refinement trends, and self-convergence results, see
+[Discussion of displacement comparison and refinement results](./discussion.md).
