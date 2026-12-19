@@ -1,3 +1,5 @@
+# DRAFT
+
 # Tapered I-section beam with variable material: model definition and reproducibility
 
 This benchmark studies how the numerical description of a beam cross-section affects a structural solution. The same tapered I-section beam is represented using **9, 15, 30, 60, 90 or 120 cross-sectional domains**, and each representation is analysed under two different loads: bending and torsion.
