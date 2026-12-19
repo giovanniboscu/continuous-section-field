@@ -1,58 +1,358 @@
-# DFRAFT
-# I-section benchmark: CSF-CUF and OpenSees H8
+# Tapered I-section beam with variable material: model definition and reproducibility
 
-The scenario is identified by its root directory. The physical and numerical inputs are the authoritative model definition; the same internal filenames and execution commands apply to each scenario.
+This benchmark studies how the numerical description of a beam cross-section affects a structural solution. The same tapered I-section beam is represented using **9, 15, 30, 60, 90 or 120 cross-sectional domains**, and each representation is analysed under two different loads: bending and torsion.
 
-## Inputs
+This guide has two parts:
 
-| File | Responsibility |
+1. [What the models represent and why there are six of them](#part-1--what-the-models-represent).
+2. [How to run the cases, individually or with one command](#part-2--how-to-reproduce-the-calculations).
+
+**Location of this document:** `I-Shape_benchmarks/I-Shape_tapered_variable/README.md`. File links are relative to that location. Unless a step explicitly says otherwise, terminal commands start from the repository directory **`I-Shape_benchmarks/`**.
+
+## Part 1 - What the models represent
+
+### 1.1 Purpose of the study
+
+An I-section consists of two horizontal **flanges** joined by a vertical **web**. In this benchmark, the distance between the flanges decreases along the beam. The material stiffness also changes: the web becomes less stiff towards the second end, whereas the flanges retain the same stiffness.
+
+The purpose of the six models is to examine **cross-sectional refinement**: representing the same physical beam with progressively more, smaller cross-sectional regions. Each region is a quadrilateral, called a *domain* in the input files. Its continuation along the beam describes a portion of the three-dimensional member.
+
+The number in `L9_120`, for example, means **120 cross-sectional domains**. It does not mean 120 elements along the beam. The `L9` prefix identifies the interpolation used within each domain: a quadratic Lagrange representation with nine local interpolation points. Points on shared boundaries are connected between adjacent domains; they are not nine independent points for every domain in the assembled model.
+
+The method combines:
+
+- **CSF - Continuous Section Field:** supplies the changing cross-sectional geometry and material properties along the beam.
+- **CUF - Carrera Unified Formulation:** combines cross-sectional interpolation with finite elements along the beam axis to approximate the three displacement components.
+
+Within each load family, the physical beam, loading, supports and longitudinal numerical settings remain unchanged. The cross-sectional partition changes. This allows differences between the solutions to be investigated as a consequence of that partition, rather than an intentional change of the physical problem.
+
+A finer partition is not, by itself, proof of a more accurate result. The 120-domain solution is another numerical approximation, not an exact analytical solution. This guide defines and runs the cases; it does not report a convergence result or establish an independent validation.
+
+### 1.2 Coordinates, dimensions and units
+
+The structural solver uses:
+
+- `x`: distance along the beam;
+- `y`: horizontal coordinate across the section;
+- `z`: vertical coordinate across the section.
+
+Displacements `ux`, `uy` and `uz` refer to these directions. The units are **millimetres (mm), newtons (N) and megapascals (MPa)**; `1 MPa = 1 N/mm²`.
+
+The beam is **1000 mm long**. The two sections named `S0` and `S1` in each model describe its ends. Corresponding vertices are interpolated linearly between them.
+
+| Geometrical quantity | First end: x = 0 mm | Second end: x = 1000 mm |
+|---|---:|---:|
+| Overall section height | 150 mm | 70 mm |
+| Flange width | 66.6666667 mm | 66.6666667 mm |
+| Thickness of each flange | 25 mm | 25 mm |
+| Web thickness, measured along y | 25 mm | 25 mm |
+| Clear web height between flanges | 100 mm | 20 mm |
+| Upper external surface coordinate z | +75 mm | +35 mm |
+| Lower external surface coordinate z | −75 mm | −35 mm |
+
+Thus *tapered* refers here to the changing section height, not to a changing flange width or thickness.
+
+**Input-coordinate convention:** the CSF YAML uses the key `z` for the longitudinal station of a section. That station corresponds to the solver's `x`. A vertex pair in the CSF section corresponds to the solver's transverse `(y, z)` coordinates. Do not interpret the section-station key as the vertical structural coordinate.
+
+### 1.3 Material definition
+
+Young's modulus, `E`, measures resistance to elastic stretching. The supplied inputs define:
+
+| Region | E at x = 0 mm | E at x = 1000 mm | Variation along the beam |
+|---|---:|---:|---|
+| Upper flange | 71,700 MPa | 71,700 MPa | Constant |
+| Web | 71,700 MPa | 51,700 MPa | Linear |
+| Lower flange | 71,700 MPa | 71,700 MPa | Constant |
+
+Writing `s = x / 1000 mm`, the web law is `E_web(s) = 71,700 − 20,000 s MPa`. At a given section, the supplied web domains share the same modulus. The variation is therefore along the beam, with a material-property difference between web and flanges away from the first end.
+
+In these CSF inputs, `weight` carries the Young's-modulus value; it is **not gravitational weight**. The law `shear_weight_laws: ['iso(0.3)']` specifies the isotropic relation `G = E / [2(1 + ν)]`, with Poisson's ratio `ν = 0.3`. Here `G` is the shear modulus.
+
+### 1.4 The six cross-sectional partitions
+
+Every level has one `model.yaml`, shared by its bending and torsion cases. The files can be inspected directly:
+
+| Domains | Domains in each flange | Domains in web | Geometry and material | Bending case | Torsion case |
+|---:|---:|---:|---|---|---|
+| 9 | 3 | 3 | [model](L9/L9_9/model.yaml) | [case](L9/L9_9/tapered_bending/case.yaml) | [case](L9/L9_9/tapered_torsion/case.yaml) |
+| 15 | 6 | 3 | [model](L9/L9_15/model.yaml) | [case](L9/L9_15/tapered_bending/case.yaml) | [case](L9/L9_15/tapered_torsion/case.yaml) |
+| 30 | 12 | 6 | [model](L9/L9_30/model.yaml) | [case](L9/L9_30/tapered_bending/case.yaml) | [case](L9/L9_30/tapered_torsion/case.yaml) |
+| 60 | 24 | 12 | [model](L9/L9_60/model.yaml) | [case](L9/L9_60/tapered_bending/case.yaml) | [case](L9/L9_60/tapered_torsion/case.yaml) |
+| 90 | 36 | 18 | [model](L9/L9_90/model.yaml) | [case](L9/L9_90/tapered_bending/case.yaml) | [case](L9/L9_90/tapered_torsion/case.yaml) |
+| 120 | 48 | 24 | [model](L9/L9_120/model.yaml) | [case](L9/L9_120/tapered_bending/case.yaml) | [case](L9/L9_120/tapered_torsion/case.yaml) |
+
+The partitions are related as follows:
+
+- **9 → 15:** divide each flange domain into two layers through the flange thickness; retain the three web domains.
+- **15 → 30:** divide each domain into two parts along `y`.
+- **30 → 60, 90 or 120:** divide each 30-domain rectangle into respectively two, three or four parts along `z`.
+
+The last three are refinements of the 30-domain partition. They must not all be described as consecutive nested refinements: for example, the three-way and four-way divisions introduce different internal boundaries.
+
+### 1.5 Bending and torsion loads
+
+A *load case* combines an applied load with supports. There are two load cases at each level.
+
+**Bending.** A distributed surface force acts vertically downwards on the complete external bottom face of the lower flange. Its intensity follows a half-sine wave:
+
+$$
+ t_z(x) = -1.0\sin(\pi x/L)\ \mathrm{N/mm^2},\qquad L=1000\ \mathrm{mm}.
+$$
+
+The traction is zero at the ends and reaches −1.0 N/mm² at midspan. It acts in the fixed global `z` direction, not normal to the inclined face. The adapter uses the actual inclined surface area. The selected polygon edges collectively cover the same exterior bottom face at every refinement level; internal subdivision boundaries are not loaded.
+
+**Torsion.** Two opposite vertical line loads produce a twisting action. At each station, the positive load follows the upper-left external corner and the negative load follows the lower-right external corner, as viewed in the `(y, z)` section plane:
+
+$$
+ q_z^{+}(x)=+1.0\sin(\pi x/L)\ \mathrm{N/mm},\qquad
+ q_z^{-}(x)=-1.0\sin(\pi x/L)\ \mathrm{N/mm}.
+$$
+
+The corner trajectories join their respective end-section positions by straight lines. These intensities are defined **per unit longitudinal coordinate `dx`**, not per unit length of the inclined trajectory. They are line loads, not surface tractions, so their units differ from those of the bending load.
+
+The respective adapters are `csf.cuf.adapters.problem.surface_halfwave_transverse_supported` and `csf.cuf.adapters.problem.torsion_halfwave_transverse_supported`. Each case's adjacent `problem.yaml` provides its physical parameters.
+
+### 1.6 Supports and axial displacement reference
+
+Both load cases restrain the entire first and last cross-sections against transverse movement:
+
+$$
+ u_y(0,y,z)=u_z(0,y,z)=0,\qquad
+ u_y(L,y,z)=u_z(L,y,z)=0.
+$$
+
+The axial displacement `ux` is not clamped at either end. One additional condition fixes its otherwise arbitrary rigid-translation reference:
+
+$$
+ \frac{1}{L}\int_0^L u_x(x,0,0)\,dx=0.
+$$
+
+In words, the mean axial displacement along the section reference line is set to zero. This is a numerical reference condition, not an additional physical axial support. The model is not a cantilever and does not fix all three displacement components at the ends.
+
+### 1.7 Numerical settings held fixed
+
+Finite elements divide the beam length into intervals. Their polynomial order determines how the generalized displacements vary within each interval. This longitudinal discretization is separate from the cross-sectional domains.
+
+| Setting | Bending: all six levels | Torsion: all six levels |
+|---|---|---|
+| Cross-sectional basis | `lagrangeL9`, order 2 | `lagrangeL9`, order 2 |
+| Mapping / connectivity | `isoparametric` / `shared_points` | `isoparametric` / `shared_points` |
+| Longitudinal elements | 5 | 12 |
+| Longitudinal polynomial order | 8 | 9 |
+| Longitudinal `gauss_order` | 15 | 15 |
+| `material_polynomial_degree` | 1 | 1 |
+| Sectional integration method | `fixed_gauss_polygon` | `fixed_gauss_polygon` |
+| Sectional `gauss_order` | 12 | 12 |
+| `solver.correctionMITC` | `false` | `true` |
+| `solver.verifyMITCAssembly` | `false` | `true` |
+| `solver.equilibration.iterations` | `[1, 2, 3]` | `[1, 2, 3, 4, 5]` |
+| Output adapter | `csf.cuf.adapters.output.carrera_post` | Same |
+
+Gaussian quadrature is the numerical procedure used to evaluate integrals; the table gives the requested input parameters. MITC means *Mixed Interpolation of Tensorial Components* and identifies the implemented strain-interpolation correction. For torsion, its assembly verification is also requested; inspect the solver diagnostics rather than inferring successful activation solely from the YAML.
+
+The equilibration values control algebraic scaling in the linear solver. Each requested value produces a separate solution checkpoint, identified by `eq1`, `eq2`, etc. These labels do not denote additional loads or time steps.
+
+Torsion also explicitly requests `sampling.stations: [0.0, 0.1, 1.0]`, `displacement_samples: 201` and `stress_grid: 41`. These are output-sampling settings, not counts of longitudinal finite elements. The bending files do not explicitly set those sampling options; their effective defaults depend on the solver version.
+
+## Part 2 - How to reproduce the calculations
+
+### 2.1 Repository layout and prerequisites
+
+The relevant directory structure is:
+
+```text
+I-Shape_benchmarks/
+├── tools/
+│   └── run_l9.py
+└── I-Shape_tapered_variable/
+    ├── README.md
+    └── L9/
+        ├── L9_9/
+        ├── L9_15/
+        ├── L9_30/
+        ├── L9_60/
+        ├── L9_90/
+        └── L9_120/
+```
+
+Every level follows this layout, illustrated for nine domains:
+
+```text
+L9_9/
+├── model.yaml
+├── tapered_bending/
+│   ├── case.yaml
+│   └── problem.yaml
+└── tapered_torsion/
+    ├── case.yaml
+    └── problem.yaml
+```
+
+The file roles are:
+
+| File | What it defines |
 |---|---|
-| `models/model_cuf.yaml` | Common CSF geometry and material fields for CUF and H8 |
-| `models/action.yaml` | Optional geometry and sectional-property visualization |
-| `problems/problem.yaml` | Physical problem parameters and loaded surface selectors |
-| `cases/case.yaml` | CUF discretization, integration, solver and sampling options |
-| `validation/surface_halfwave_multi.py` | Physical problem adapter shared by CUF and H8 |
+| `model.yaml` | Cross-sectional geometry and material values at the two end sections |
+| `case.yaml` | Numerical approximation, integration, solver settings and output directory |
+| `problem.yaml` | Load parameters and reference to the shared physical model |
+| `tools/run_l9.py` | Sequential execution and bookkeeping for all twelve cases |
 
-CSF supplies the geometry and material fields. The CUF solver uses its configured transverse and longitudinal approximations. The shared OpenSees driver builds an independent conforming H8 mesh from the same CSF domains. It does not use the CUF expansion.
+The input chain is `case.yaml` → adjacent `problem.yaml` → `../model.yaml`. Keep these relative positions when moving files.
 
-## Run from the scenario root
+Before running:
 
-Install the compatible CSF/CUF package and the requirements listed in `../fem3d_opensees/requirements.txt` in the active Python environment.
-
-Inspect the CSF model (optional):
-
-```bash
-csf-actions models/model_cuf.yaml models/action.yaml
-```
-
-Run CSF-CUF:
+1. Use Linux and a Python environment containing a compatible CSF–CUF installation. The Python runner uses the POSIX `fcntl` module for locking and declares Python 3.8 or later; the solver may impose additional version requirements.
+2. Activate that environment using its normal activation procedure.
+3. Open a terminal in `I-Shape_benchmarks/`, the directory containing `tools/` and `I-Shape_tapered_variable/`.
+4. Check that the solver command can be found:
 
 ```bash
-csf-cuf cases/case.yaml
+command -v csf-cuf
+python --version
 ```
 
-Check the H8 mesh and then solve:
+The first command should print the executable path. If it prints nothing, install or activate the required solver environment before continuing. An installation command is not prescribed here because the supplied benchmark inputs do not specify a package release or installation source.
+
+**For a published run, record the software versions.** From the relevant Git checkout, record the commit identifier and any local changes; record the active Python environment as well:
 
 ```bash
-python ../fem3d_opensees/run_opensees_csf.py cases/case.yaml output/fem3d_opensees/mesh_check.npz --nx 8 --nu 2 --nv 2 --mesh-only
-python ../fem3d_opensees/run_opensees_csf.py cases/case.yaml output/fem3d_opensees/solution.npz --nx 40 --nu 3 --nv 3
+git rev-parse HEAD
+git status --short
+python -m pip freeze
 ```
 
-These are example mesh settings, not a certified converged reference. Increase the mesh refinement and verify convergence before numerical comparisons.
+Keep these outputs with the results, and record the CSF–CUF source revision separately if it is installed from another checkout. Package listings alone do not identify all native numerical-library versions. The provided inputs do not pin a complete execution environment or establish bit-for-bit reproducibility across machines.
 
-Check the H8 equilibrium residuals and CUF equilibration stability:
+### 2.2 Run a case manually
+
+For example, to run the nine-domain bending case from `I-Shape_benchmarks/`:
 
 ```bash
-python ../fem3d_opensees/check_opensees_residuals.py output/fem3d_opensees/solution.npz --output-dir output/fem3d_opensees/residuals
-python ../tools/verify_cuf_eq_stability.py
+csf-cuf I-Shape_tapered_variable/L9/L9_9/tapered_bending/case.yaml
 ```
 
-The Table 9 auxiliary comparison in `../tools/` is applicable only to the original prismatic constant-material reference configuration with the expected geometry, material, load and checkpoint schema. See the shared tools documentation. H20-only tools are not part of this active workflow and must not be used with H8 results.
+The solver reads the case, resolves its problem and model files, assembles the numerical system and writes the requested solutions. Follow the terminal messages for errors and numerical diagnostics. Do not change the YAML paths or numerical settings merely to launch the case from the repository root.
 
-See [physical problem and CUF formulation](Part-I-CSF-CUF-Model.md), [reproducibility](reproducibility.md), [shared H8 implementation](../fem3d_opensees/README_OpenSees_CSF_API.md), and [shared tools](../tools/README.md).
+The twelve individual commands are listed below. Run the commands for the cases you need; each invocation handles all equilibration values requested in that case.
 
-## Create a new scenario
+**Bending:**
 
-Copy this directory within the same benchmark family and rename the copy. Edit `models/model_cuf.yaml` for geometry or material changes, `problems/problem.yaml` for supported physical problem parameters, and `cases/case.yaml` for CUF numerical settings. The local adapter can be extended for new physical laws; the shared H8 driver need not be copied. H8 mesh settings are CLI options. If changing member length, update the optional visualization stations in `models/action.yaml` as needed.
+```bash
+csf-cuf I-Shape_tapered_variable/L9/L9_9/tapered_bending/case.yaml
+csf-cuf I-Shape_tapered_variable/L9/L9_15/tapered_bending/case.yaml
+csf-cuf I-Shape_tapered_variable/L9/L9_30/tapered_bending/case.yaml
+csf-cuf I-Shape_tapered_variable/L9/L9_60/tapered_bending/case.yaml
+csf-cuf I-Shape_tapered_variable/L9/L9_90/tapered_bending/case.yaml
+csf-cuf I-Shape_tapered_variable/L9/L9_120/tapered_bending/case.yaml
+```
 
-Use a clean source case or remove generated results from the new copy before solving. Keep outputs, diagnostics and plots local to each scenario. The input files and local adapter are the only scenario-specific executable configuration. No generated numerical results are included in this package.
+**Torsion:**
+
+```bash
+csf-cuf I-Shape_tapered_variable/L9/L9_9/tapered_torsion/case.yaml
+csf-cuf I-Shape_tapered_variable/L9/L9_15/tapered_torsion/case.yaml
+csf-cuf I-Shape_tapered_variable/L9/L9_30/tapered_torsion/case.yaml
+csf-cuf I-Shape_tapered_variable/L9/L9_60/tapered_torsion/case.yaml
+csf-cuf I-Shape_tapered_variable/L9/L9_90/tapered_torsion/case.yaml
+csf-cuf I-Shape_tapered_variable/L9/L9_120/tapered_torsion/case.yaml
+```
+
+**Existing outputs may be overwritten.** Preserve a previous campaign before rerunning into the same output directories. The Python runner's lock does not prevent a separately launched manual solver from writing to the same case.
+
+### 2.3 One-time path check for the Python runner
+
+The runner is stored in [`../tools/run_l9.py`](../tools/run_l9.py), whereas the case folders are under `I-Shape_tapered_variable/L9/`.
+
+**The supplied runner revision sets `ROOT = Path(__file__).resolve().parent`. That expression points to `tools/`, so it is not compatible with the layout above without a correction.** Before using the commands in the next section, replace that assignment in `tools/run_l9.py` with:
+
+```python
+ROOT = (
+    Path(__file__).resolve().parent.parent
+    / "I-Shape_tapered_variable"
+    / "L9"
+)
+```
+
+This changes case discovery, the subprocess working directory and the location of runner logs and lock files. It does not change the physical model or solver settings. Merely changing the terminal's current directory cannot fix the original assignment, because it is based on the script's own location.
+
+The runner already lists all six levels in `LEVELS = (9, 15, 30, 60, 90, 120)` and both load families in `LOADS = {"bending": 3, "torsion": 5}`. No additional level needs to be added to those lists.
+
+### 2.4 Run the complete campaign with one command
+
+After the path correction, from `I-Shape_benchmarks/` run:
+
+```bash
+python tools/run_l9.py all --fail-fast
+```
+
+The runner executes the twelve cases **sequentially**: nine-domain bending, nine-domain torsion, then the same pair at 15, 30, 60, 90 and 120 domains. It waits for each solver process before starting the next. `--fail-fast` stops the campaign after its first failed case.
+
+The `all` mode reruns every case and may overwrite existing checkpoints. Without `--fail-fast`, the runner continues to later cases after a failure and returns an unsuccessful overall status if a failure occurred. Omitting the mode defaults to `all`; use an explicit mode to avoid accidental reruns.
+
+Two other modes are useful:
+
+| Command | Behaviour |
+|---|---|
+| `python tools/run_l9.py status` | Checks expected checkpoint files and incomplete-run markers without launching the solver. It still creates a timestamped log directory. |
+| `python tools/run_l9.py missing --fail-fast` | Runs a whole case if at least one expected checkpoint is absent or empty, or an incomplete-run marker is present. Otherwise skips that case. |
+
+`missing` resumes a campaign at **case level**, not from the last completed internal solver iteration. If one checkpoint is missing, all requested equilibration settings for that case are rerun.
+
+Do not use `status` as a physical validation test. A case counted as complete has the expected nonempty files and no incomplete marker; the runner does not open those files to check their arrays or compare them with the current input parameters. If the inputs have changed, `missing` alone may retain old results. Use a deliberate fresh campaign or `all` instead.
+
+### 2.5 Output files and expected counts
+
+Each case writes its solution checkpoints to its own `output/solution/` directory. For nine domains, the expected names are:
+
+```text
+L9_9/tapered_bending/output/solution/
+├── tapered_bending_L9_9_eq1.cuf.npz
+├── tapered_bending_L9_9_eq2.cuf.npz
+└── tapered_bending_L9_9_eq3.cuf.npz
+
+L9_9/tapered_torsion/output/solution/
+├── tapered_torsion_L9_9_eq1.cuf.npz
+├── tapered_torsion_L9_9_eq2.cuf.npz
+├── tapered_torsion_L9_9_eq3.cuf.npz
+├── tapered_torsion_L9_9_eq4.cuf.npz
+└── tapered_torsion_L9_9_eq5.cuf.npz
+```
+
+These paths are relative to `I-Shape_tapered_variable/L9/`. Other levels replace `9` in both directory and case name with their domain count. The `.npz` extension identifies a NumPy archive used here as a numerical solution checkpoint.
+
+| Load family | Cases | Checkpoints per case | Expected checkpoints |
+|---|---:|---:|---:|
+| Bending | 6 | 3 | 18 |
+| Torsion | 6 | 5 | 30 |
+| **Total** | **12** | - | **48** |
+
+These are expected outputs of a complete campaign, not a claim that a particular checkout already contains them or that a new campaign has succeeded. Previously generated checkpoint files do not, by themselves, establish which software revision or input files produced them.
+
+The runner executes the solvers only. It does **not** automatically calculate RMS comparison tables or generate the longitudinal and transverse comparison plots.
+
+### 2.6 Logs, interruption and success criteria
+
+With `ROOT` corrected as above, every runner invocation creates:
+
+```text
+I-Shape_tapered_variable/L9/logs/<timestamp>/
+├── run.log
+├── summary.csv
+└── L9_<N>_<load>.log
+```
+
+`run.log` records campaign messages and solver output. `summary.csv` records case status, timing, exit code, number of nonempty checkpoints and number updated. A separate case log is created only for a case that the runner attempts to execute; skipped cases and status-only checks do not get those individual logs.
+
+For an executed case to receive status `OK`, the runner requires:
+
+1. A solver exit code of zero.
+2. Every expected checkpoint to exist and be nonempty.
+3. Every expected checkpoint's filesystem signature to differ from its pre-run signature.
+
+The signature uses inode, size and modification/change timestamps, not a content hash. This check detects missing or apparently unchanged outputs; it is not a numerical correctness test or a complete provenance check.
+
+Before launching a case, the runner creates `output/.run_l9_incomplete` in that case. It removes the marker only after the execution checks succeed. If a run fails or is interrupted, inspect its logs and use `missing` to rerun the affected case. Do not remove the marker merely to make the case appear complete.
+
+The `.run_l9.lock` file under `I-Shape_tapered_variable/L9/` supports a process lock preventing simultaneous executing instances of this Python runner in the same study directory. The file may remain after a run; its presence alone does not mean a process is active. It does not coordinate independent manual solver commands or other launchers.
+
+Finally, separate **execution success** from **scientific validation**. A complete set of 48 files shows that the requested outputs were produced according to the runner's checks. Assessing physical accuracy requires additional examination of solver diagnostics, numerical sensitivity and suitable independent references. Retain the input files, software revisions, logs and results together when using a campaign as supporting material for a scientific article.
