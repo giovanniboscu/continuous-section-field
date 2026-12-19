@@ -9,7 +9,7 @@ This guide has two parts:
 
 **Location of this document:** `I-Shape_benchmarks/I-Shape_tapered_variable/README.md`. File links are relative to that location. Unless a step explicitly says otherwise, terminal commands start from the repository directory **`I-Shape_benchmarks/`**.
 
-## Part 1 - What the models represent
+## Part 1 — What the models represent
 
 ### 1.1 Purpose of the study
 
@@ -21,8 +21,8 @@ The number in `L9_120`, for example, means **120 cross-sectional domains**. It d
 
 The method combines:
 
-- **CSF - Continuous Section Field:** supplies the changing cross-sectional geometry and material properties along the beam.
-- **CUF - Carrera Unified Formulation:** combines cross-sectional interpolation with finite elements along the beam axis to approximate the three displacement components.
+- **CSF — Continuous Section Field:** supplies the changing cross-sectional geometry and material properties along the beam.
+- **CUF — Carrera Unified Formulation:** combines cross-sectional interpolation with finite elements along the beam axis to approximate the three displacement components.
 
 Within each load family, the physical beam, loading, supports and longitudinal numerical settings remain unchanged. The cross-sectional partition changes. This allows differences between the solutions to be investigated as a consequence of that partition, rather than an intentional change of the physical problem.
 
@@ -154,7 +154,7 @@ The equilibration values control algebraic scaling in the linear solver. Each re
 
 Torsion also explicitly requests `sampling.stations: [0.0, 0.1, 1.0]`, `displacement_samples: 201` and `stress_grid: 41`. These are output-sampling settings, not counts of longitudinal finite elements. The bending files do not explicitly set those sampling options; their effective defaults depend on the solver version.
 
-## Part 2 - How to reproduce the calculations
+## Part 2 — How to reproduce the calculations
 
 ### 2.1 Repository layout and prerequisites
 
@@ -163,7 +163,8 @@ The relevant directory structure is:
 ```text
 I-Shape_benchmarks/
 ├── tools/
-│   └── run_l9.py
+│   ├── run_l9.py
+│   └── comparisons_tables.py
 └── I-Shape_tapered_variable/
     ├── README.md
     └── L9/
@@ -196,6 +197,7 @@ The file roles are:
 | `case.yaml` | Numerical approximation, integration, solver settings and output directory |
 | `problem.yaml` | Load parameters and reference to the shared physical model |
 | `tools/run_l9.py` | Sequential execution and bookkeeping for all twelve cases |
+| `tools/comparisons_tables.py` | Reads the generated displacement-extrema TXT reports and writes Markdown comparison tables |
 
 The input chain is `case.yaml` → adjacent `problem.yaml` → `../model.yaml`. Keep these relative positions when moving files.
 
@@ -324,11 +326,11 @@ These paths are relative to `I-Shape_tapered_variable/L9/`. Other levels replace
 |---|---:|---:|---:|
 | Bending | 6 | 3 | 18 |
 | Torsion | 6 | 5 | 30 |
-| **Total** | **12** | - | **48** |
+| **Total** | **12** | — | **48** |
 
 These are expected outputs of a complete campaign, not a claim that a particular checkout already contains them or that a new campaign has succeeded. Previously generated checkpoint files do not, by themselves, establish which software revision or input files produced them.
 
-The runner executes the solvers only. It does **not** automatically calculate RMS comparison tables or generate the longitudinal and transverse comparison plots.
+The runner executes the solvers only. It does **not** automatically calculate RMS comparison tables or generate the longitudinal and transverse comparison plots. The separate table-generation step in Section 2.7 compares reported displacement extrema, not RMS fields.
 
 ### 2.6 Logs, interruption and success criteria
 
@@ -356,3 +358,96 @@ Before launching a case, the runner creates `output/.run_l9_incomplete` in that 
 The `.run_l9.lock` file under `I-Shape_tapered_variable/L9/` supports a process lock preventing simultaneous executing instances of this Python runner in the same study directory. The file may remain after a run; its presence alone does not mean a process is active. It does not coordinate independent manual solver commands or other launchers.
 
 Finally, separate **execution success** from **scientific validation**. A complete set of 48 files shows that the requested outputs were produced according to the runner's checks. Assessing physical accuracy requires additional examination of solver diagnostics, numerical sensitivity and suitable independent references. Retain the input files, software revisions, logs and results together when using a campaign as supporting material for a scientific article.
+
+### 2.7 Generate the Markdown comparison tables
+
+After solving, use [`../tools/comparisons_tables.py`](../tools/comparisons_tables.py) to assemble the reported displacement extrema into tables suitable for GitHub. This section describes version **`1.2-directory-english`**, corresponding to the supplied comparison script. Store it under the repository name `tools/comparisons_tables.py`. It requires **Python 3.9 or later** and no third-party packages.
+
+From `I-Shape_benchmarks/`, check the version and available options:
+
+```bash
+python tools/comparisons_tables.py --version
+python tools/comparisons_tables.py --help
+```
+
+#### What the program reads
+
+The input must be an **existing directory**, not a ZIP or TAR archive. The program searches that directory recursively for files with these names:
+
+```text
+I-Shape_tapered_variable/L9/L9_9/tapered_bending/output/solution/table9_style_eq1.txt
+I-Shape_tapered_variable/L9/L9_9/tapered_torsion/output/solution/table10_style_eq1.txt
+```
+
+The same pattern applies to the other levels and requested equilibrations. These TXT reports are written by the `carrera_post` output adapter; they are separate from the `.cuf.npz` checkpoints. Having checkpoint files alone is not sufficient for this table-generation step.
+
+`table9` identifies the bending report format and `table10` the torsion report format. These names do not establish that a tapered, variable-material case reproduces the original prismatic, constant-material publication benchmark.
+
+Each report must have exactly one ancestor directory named `L9_<integer>`. The program discovers levels automatically, so it includes `L9_9` without a hard-coded change. Use the directory of a single intended campaign: unrelated backup reports under the same search root may also be read.
+
+The program extracts the three numbers from the report's global `CSF-CUF` summary row. It **does not read the numerical checkpoint arrays, reconstruct the displacement field, search for new extrema or normalize the results again**.
+
+#### Supply compatible FEM reference values
+
+FEM means *finite element method*; here it identifies the independently supplied three-dimensional numerical reference. You must provide two triples of reference values, one for bending and one for torsion. Both options are mandatory in this script version, even if reports for only one load family are present.
+
+These triples must already match the **report's component order, axes, extremum definitions, normalization and display multipliers**. They are not raw displacements in millimetres. The output column conventions are:
+
+| Load family | First value | Second value | Third value |
+|---|---|---|---|
+| Bending | `10 ux*` | `1000 abs(uy*)` | `100 uz*` |
+| Torsion | `10 abs(ux*)` | `10 abs(uy*)` | `100 uz*` |
+
+The asterisk denotes the normalized displacement used by the source report. `abs` denotes an absolute-value extremum. The script retains the printed values and applies no additional multipliers. Consult the source report and the corresponding postprocessor revision for the normalization formula and extremum criterion; a heading alone is not a substitute for that definition.
+
+**Axis warning:** the Carrera-style report uses a different component convention from the solver coordinates in Section 1.2. In the inspected `carrera_post` implementation, the displacement mapping is `ux_report = -uz_solver`, `uy_report = uy_solver`, and `uz_report = ux_solver`, before normalization and extremum selection. The comparison script does not perform this mapping. Prepare the FEM values using the same convention as the reports being compared.
+
+Matching the axes is not enough: verify that the FEM model represents the same geometry, material variation, loads and supports. The script cannot check these physical conditions or establish FEM mesh convergence. Reference numbers from another example must not be reused merely because they appear in a script docstring.
+
+#### Run the comparison
+
+The following Bash commands ask for the six actual reference numbers, avoiding an invented or implicitly selected FEM dataset. At each prompt, enter three space-separated numbers using a decimal point. The values must be finite and nonzero because they are used as divisors.
+
+```bash
+read -r -p "Normalized FEM bending triple (UX UY UZ): " FEM_B_UX FEM_B_UY FEM_B_UZ
+read -r -p "Normalized FEM torsion triple (UX UY UZ): " FEM_T_UX FEM_T_UY FEM_T_UZ
+
+python tools/comparisons_tables.py I-Shape_tapered_variable/L9 \
+  --eq 3 \
+  --fem-bending "$FEM_B_UX" "$FEM_B_UY" "$FEM_B_UZ" \
+  --fem-torsion "$FEM_T_UX" "$FEM_T_UY" "$FEM_T_UZ" \
+  --bending-label "FEM 3D bending reference" \
+  --torsion-label "FEM 3D torsion reference" \
+  -o I-Shape_tapered_variable/comparison_tables_eq3.md
+```
+
+This selects **eq3**, which is requested by both load families. It is an explicit selection for a reproducible comparison, not a claim that eq3 is the most accurate setting. The output is a Markdown file in the scenario directory. Missing parent output directories are created automatically; an existing output file is overwritten. Without `-o`, the report is printed in the terminal instead.
+
+The labels in the command are descriptive only. Replace them with identifiable reference-model names when available and retain the FEM source paths, normalization procedure and exact input triples with the campaign records. If labels are omitted, the script defaults to `FEM 3D B2` and `FEM 3D T2`; those defaults do not prove which reference model the entered values came from.
+
+#### Equilibration policy and completeness
+
+With `--eq 3`, only TXT files ending in `_eq3.txt` are selected. A complete six-level campaign supplies **12 such reports**, one for each load/level pair.
+
+If `--eq` is omitted, the program reads all available equilibrations. For a complete campaign that means **48 reports**, grouped into **12 distinct load/level triples**. For each group, the three numbers parsed from all printed summary rows must be equal, with no numerical tolerance. If they differ, the program stops rather than averaging them or choosing one silently. Select an equilibration explicitly when that occurs.
+
+Equal printed extrema do not imply equal full numerical solutions: the reports are already rounded. The program also does not enforce the presence of all six levels or every expected equilibration. Missing levels may be absent from the output, and a missing load family is explicitly reported. Check the reported number of input files and the listed levels before treating a table as a complete study.
+
+#### Read the resulting tables correctly
+
+When both load families are available, the output contains four tables:
+
+1. Bending: normalized reported extrema and the supplied FEM triple.
+2. Bending: signed percentage differences relative to FEM.
+3. Torsion: normalized reported extrema and the supplied FEM triple.
+4. Torsion: signed percentage differences relative to FEM.
+
+For each component, the program calculates:
+
+```text
+signed difference (%) = 100 × (CSF-CUF value / FEM value − 1)
+```
+
+For a positive FEM reference, a positive percentage means that the CSF–CUF value is greater than the reference; a negative percentage means it is smaller. More generally, the sign describes the signed ratio relative to one and should not be interpreted as a magnitude error for negative reference values. The program accepts finite, nonzero signed references and does not take absolute values when computing this ratio. Normalized values are displayed to six decimal places; percentages are calculated from the parsed input values before display formatting and shown to three decimal places.
+
+These are comparisons of **reported global extrema**, which can occur at different physical positions. They are **not pointwise errors, displacement-field RMS values or volume-integrated errors**. Smaller changes between refinement levels indicate stabilization of the selected reported extrema, not proof of full-field convergence or exact agreement with the physical solution.
