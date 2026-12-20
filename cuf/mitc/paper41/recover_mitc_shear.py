@@ -57,7 +57,7 @@ def main():
           # paper table: sigma_yz x 10^-4 Pa, hence reported dimensionless number is stress(Pa)/10^4
           scaled=stress*100. # 1 MPa = 10^6 Pa, divided by 10^4 = 100
           ref=PAPER[b][j] if mode=='on' else ''
-          rows.append(dict(case=name,node=j+1,xi=xi,raw_shear_MPa=G*raw,mitc_shear_MPa=stress,paper_table_units=scaled,paper_reference=ref,absolute_difference=(scaled-ref if ref!='' else '')))
+          rows.append(dict(case=name,node=j+1,xi=xi,raw_shear_MPa=G*raw,mitc_shear_MPa=stress,paper_table_units=scaled,paper_reference=ref,signed_difference=(scaled-ref if ref!='' else '')))
     args.csv.parent.mkdir(parents=True,exist_ok=True)
     with args.csv.open('w',newline='') as f:
       writer=csv.DictWriter(f,fieldnames=rows[0].keys());writer.writeheader();writer.writerows(rows)
