@@ -161,7 +161,7 @@ The repository YAML and its referenced problem/model files are the **authoritati
 
 For bending, the companion problem uses the relevant half-wave surface load and Table 9 normalization, rather than the torsional line-pair load.
 
-## 5. Converged inputs and I-Shape_convergence_study selected discretizations
+## 5. Converged inputs and `I-Shape_convergence_study` selected discretizations
 
 The working checkout contains two related locations with different roles. Relative paths in this table are defined **from `I-Shape_prismatic_constant/`**; files already observed in your local working copy must still be committed before they become GitHub links:
 
