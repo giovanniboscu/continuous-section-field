@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Sequential CSF-CUF runner. Place next to analisi.py. Python 3.8+ on Linux."""
+# Version: 1.1 - resolve the tapered study from the repository tools directory.
+"""Sequential CSF-CUF runner. Place at I-Shape_benchmarks/tools/run_l9.py.
+
+Python 3.8+ on Linux. Cases and logs are under I-Shape_tapered_variable/L9.
+"""
 import argparse
 import csv
 import os
@@ -11,7 +15,11 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = (
+    Path(__file__).resolve().parent.parent
+    / "I-Shape_tapered_variable"
+    / "L9"
+)
 LEVELS = (9, 15, 30, 60, 90, 120)
 LOADS = {"bending": 3, "torsion": 5}
 
