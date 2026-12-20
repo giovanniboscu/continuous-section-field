@@ -41,7 +41,7 @@ The tables compare the three global displacement extrema already printed in the 
 
 | Model | 10 abs(ux*) | 10 abs(uy*) | 100 uz* |
 | --- | ---: | ---: | ---: |
-| FEM 3D T2 | 3.053334 | 4.908348 | 5.174285 |
+| FEM 3D tapered T2 (80 x 8 x 8) | 3.053334 | 4.908348 | 5.174285 |
 | CSF–CUF L9_9 | 2.932136 | 4.734697 | 4.970079 |
 | CSF–CUF L9_15 | 2.989322 | 4.822283 | 5.067255 |
 | CSF–CUF L9_30 | 3.033553 | 4.883111 | 5.139182 |
