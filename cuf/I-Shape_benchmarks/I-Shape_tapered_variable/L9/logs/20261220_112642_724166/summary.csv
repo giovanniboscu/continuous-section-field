@@ -1,0 +1,2 @@
+case,start,end,seconds,status,exit_code,nonempty,expected,updated,details
+L9_9/tapered_bending,2026-12-20T11:26:42+01:00,2026-12-20T11:26:44+01:00,2.109,INTERRUPTED,,0,3,0,Stopped by user

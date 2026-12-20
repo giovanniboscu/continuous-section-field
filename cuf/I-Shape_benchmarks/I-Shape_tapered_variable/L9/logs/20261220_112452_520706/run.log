@@ -1,0 +1,26 @@
+[2026-12-20T11:24:52+01:00] Mode=status root=/home/giovanni/temp1/continuous-section-field_backup_locale/cuf/I-Shape_benchmarks/I-Shape_tapered_variable/L9 Python=3.13.12
+[2026-12-20T11:24:52+01:00] [1/12] L9_9/tapered_bending
+[2026-12-20T11:24:52+01:00] L9_9/tapered_bending INCOMPLETE 0/3 checkpoints, 0.0s 
+[2026-12-20T11:24:52+01:00] [2/12] L9_9/tapered_torsion
+[2026-12-20T11:24:52+01:00] L9_9/tapered_torsion INCOMPLETE 0/5 checkpoints, 0.0s 
+[2026-12-20T11:24:52+01:00] [3/12] L9_15/tapered_bending
+[2026-12-20T11:24:52+01:00] L9_15/tapered_bending INCOMPLETE 0/3 checkpoints, 0.0s 
+[2026-12-20T11:24:52+01:00] [4/12] L9_15/tapered_torsion
+[2026-12-20T11:24:52+01:00] L9_15/tapered_torsion INCOMPLETE 0/5 checkpoints, 0.0s 
+[2026-12-20T11:24:52+01:00] [5/12] L9_30/tapered_bending
+[2026-12-20T11:24:52+01:00] L9_30/tapered_bending INCOMPLETE 0/3 checkpoints, 0.0s 
+[2026-12-20T11:24:52+01:00] [6/12] L9_30/tapered_torsion
+[2026-12-20T11:24:52+01:00] L9_30/tapered_torsion INCOMPLETE 0/5 checkpoints, 0.0s 
+[2026-12-20T11:24:52+01:00] [7/12] L9_60/tapered_bending
+[2026-12-20T11:24:52+01:00] L9_60/tapered_bending INCOMPLETE 0/3 checkpoints, 0.0s 
+[2026-12-20T11:24:52+01:00] [8/12] L9_60/tapered_torsion
+[2026-12-20T11:24:52+01:00] L9_60/tapered_torsion INCOMPLETE 0/5 checkpoints, 0.0s 
+[2026-12-20T11:24:52+01:00] [9/12] L9_90/tapered_bending
+[2026-12-20T11:24:52+01:00] L9_90/tapered_bending INCOMPLETE 0/3 checkpoints, 0.0s 
+[2026-12-20T11:24:52+01:00] [10/12] L9_90/tapered_torsion
+[2026-12-20T11:24:52+01:00] L9_90/tapered_torsion INCOMPLETE 0/5 checkpoints, 0.0s 
+[2026-12-20T11:24:52+01:00] [11/12] L9_120/tapered_bending
+[2026-12-20T11:24:52+01:00] L9_120/tapered_bending INCOMPLETE 0/3 checkpoints, 0.0s 
+[2026-12-20T11:24:52+01:00] [12/12] L9_120/tapered_torsion
+[2026-12-20T11:24:52+01:00] L9_120/tapered_torsion INCOMPLETE 0/5 checkpoints, 0.0s 
+[2026-12-20T11:24:52+01:00] Checked 12/12 cases, failed/incomplete=12, elapsed=0.0s
