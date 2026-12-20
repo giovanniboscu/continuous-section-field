@@ -584,4 +584,4 @@ For a positive FEM reference, a positive percentage means that the CSF–CUF val
 
 For a detailed discussion of the displacement-extrema comparison,
 refinement trends, and self-convergence results, see
-[Discussion of displacement comparison and refinement results](./I-Shape_tapered_variable/discussion.md).
+[Discussion of displacement comparison and refinement results](../discussion.md).
