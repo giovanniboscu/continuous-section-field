@@ -2,7 +2,6 @@
 
 # Variational coupling of the prescribed continuous geometry–material field with CUF
 
-### Theoretical foundation and scope of the CSF-CUF extension
 
 The present formulation builds upon the Carrera Unified Formulation (CUF), particularly the hierarchical beam kinematics, variational construction of the fundamental nucleus, and sectional integration of spatially varying constitutive properties presented by Giunta, Belouettar, and Carrera (2010).
 
