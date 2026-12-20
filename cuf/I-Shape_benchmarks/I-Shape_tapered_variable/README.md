@@ -578,3 +578,10 @@ signed difference (%) = 100 × (CSF-CUF value / FEM value − 1)
 
 For a positive FEM reference, a positive percentage means that the CSF–CUF value is greater than the reference; a negative percentage means it is smaller. More generally, the sign describes the signed ratio relative to one and should not be interpreted as a magnitude error for negative reference values. The program accepts finite, nonzero signed references and does not take absolute values when computing this ratio. Normalized values are displayed to six decimal places; percentages are calculated from the parsed input values before display formatting and shown to three decimal places.
 
+
+
+### Discussion of numerical results
+
+For a detailed discussion of the displacement-extrema comparison,
+refinement trends, and self-convergence results, see
+[Discussion of displacement comparison and refinement results](./discussion.md).
