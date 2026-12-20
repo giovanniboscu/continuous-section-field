@@ -265,39 +265,19 @@ csf-cuf I-Shape_tapered_variable/L9/L9_120/tapered_torsion/case.yaml
 
 **Existing outputs may be overwritten.** Preserve a previous campaign before rerunning into the same output directories. The Python runner's lock does not prevent a separately launched manual solver from writing to the same case.
 
-### 2.3 Check the Python runner version and case-directory configuration
+### 2.3 Check the campaign status
 
-The runner is stored in [`../tools/run_l9.py`](../tools/run_l9.py), whereas the case folders are under `I-Shape_tapered_variable/L9/`.
+The supplied v1.1 runner, [`../tools/run_l9.py`](../tools/run_l9.py), is already configured for the directory layout in Section 2.1. **No script edits or path corrections are required.**
 
-Use the corrected **v1.1 runner**, which already defines:
-
-```python
-ROOT = (
-    Path(__file__).resolve().parent.parent
-    / "I-Shape_tapered_variable"
-    / "L9"
-)
-```
-
-With the directory layout in Section 2.1, this resolves to the folder containing `L9_9`, `L9_15`, `L9_30`, `L9_60`, `L9_90` and `L9_120`. **No manual path correction is needed when using v1.1.**
-
-Before launching the campaign, run the status check from `I-Shape_benchmarks/`:
+From `I-Shape_benchmarks/`, run:
 
 ```bash
 python tools/run_l9.py status
 ```
 
-Confirm that the runner checks all twelve cases under `I-Shape_tapered_variable/L9/` and places its timestamped logs under `I-Shape_tapered_variable/L9/logs/`. This command does not launch the structural solver. Missing checkpoints are expected before the first campaign.
+This command checks the expected checkpoints for all twelve cases under `I-Shape_tapered_variable/L9/`: bending and torsion at 9, 15, 30, 60, 90 and 120 domains. It does **not** launch the structural solver. Missing checkpoints are expected before the first campaign.
 
-If your local script still contains:
-
-```python
-ROOT = Path(__file__).resolve().parent
-```
-
-it is the earlier, uncorrected revision: that expression points to `tools/`, not to the case directory. Replace the script with the corrected v1.1 version before continuing. Changing the terminal's current directory cannot fix that earlier assignment, because it is based on the script's own location.
-
-The runner includes all six levels in `LEVELS = (9, 15, 30, 60, 90, 120)` and both load families in `LOADS = {"bending": 3, "torsion": 5}`. No additional levels or load families need to be added.
+The status check creates a timestamped log directory under `I-Shape_tapered_variable/L9/logs/`. Its completeness checks do not establish numerical correctness or verify that existing results match the current inputs. See Sections 2.4–2.6 for execution modes, expected outputs and success criteria.
 
 
 ### 2.4 Run the complete campaign with one command
