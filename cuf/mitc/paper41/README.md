@@ -2,7 +2,7 @@
 
 This example reproduces the **single-element square cantilever** of Section 4.1, Table 1 in Carrera, de Miguel and Pagani (2017), *Extension of MITC to higher-order beam models and shear locking analysis for compact, thin-walled and composite structures* ([DOI: 10.1002/nme.5588](https://doi.org/10.1002/nme.5588)). It compares ordinary full integration (**MITC OFF**) and mixed interpolation of transverse shear (**MITC ON**) for two-, three- and four-node longitudinal elements.
 
-**Main result:** all six tip-displacement results agree with the paper's rounded values to within **0.117%**; the nine MITC shear-stress samples agree **within the published three-decimal rounding**. These are comparisons to published numerical results, not proof of general correctness for all materials and geometries.
+**Main result:** all six tip-displacement results agree with the paper's rounded values to within **0.118%**; the nine MITC shear-stress samples agree **within the published three-decimal rounding**. These are comparisons to published numerical results, not proof of general correctness for all materials and geometries.
 
 **Reading path:** physical model → CSF section → CUF displacement field → MITC shear correction → YAML configuration → numerical comparison → reproducibility. For execution commands and file layout, see [reproducibility.md](reproducibility.md).
 
@@ -405,7 +405,10 @@ The following stresses use the scaling of Table 1: **tabulated value = stress in
 | B4 | 3 | -0.939 | -0.938667 | 0.000333 |
 | B4 | 4 | -1.097 | -1.096974 | 0.000026 |
 
-The largest absolute difference is **0.000379 scaled units**, below **0.0005** (half the paper's last printed decimal unit). Notice that the two B2 MITC values are equal: that is exactly the constant assumed shear predicted by its one tying point in Section 4. The OFF shear values are also exported in the CSV for comparisons with the paper's *Full* rows.
+The largest absolute difference is **0.000379 scaled units**, below **0.0005** (half the paper's last printed decimal unit). Notice that the two B2 MITC values are equal: that is exactly the constant assumed shear predicted by its one tying point in Section 4. The OFF shear values are also exported in the CSV for comparison with the paper's *Full* rows. Eight of the nine OFF samples match the published values when rounded to three decimal places. The exception is B3, node 2: CSF–CUF gives 0.809490, compared with 0.810 in the paper, an absolute difference of approximately 0.000510 scaled units (0.0630%). Thus, agreement within the published three-decimal rounding applies to all nine MITC ON samples, but not to all eighteen ON/OFF samples.
+
+
+
 
 **Reproducibility check:** regenerating the CSV from archived checkpoints and comparing the 18 shear samples to the archived CSV passed with absolute tolerance `1e-8`. This checks numerical repeatability of the **post-processing**; comparison with the paper is a **separate** validation check. Detailed commands belong in [reproducibility.md](reproducibility.md).
 
