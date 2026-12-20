@@ -54,6 +54,32 @@ The beam is **1000 mm long**. The two sections named `S0` and `S1` in each model
 
 Thus *tapered* refers here to the changing section height, not to a changing flange width or thickness.
 
+#### Cross-sectional schematic
+
+```text
+                         solver z
+                            ^
+                            |
+              +---------------------------+
+              |        UPPER FLANGE       |
+              +---------+-------+---------+
+                        |       |
+                        |  WEB  |
+                        |       |
+              +---------+-------+---------+
+              |        LOWER FLANGE       |
+              +---------------------------+
+                            |
+                            +----------------> solver y
+```
+
+Schematic of the physical I-section, not to scale. The section is centred
+at `(y,z) = (0,0)`; the arrows indicate the positive coordinate directions,
+not the axis locations. Along the beam, the clear web height decreases,
+while the flange width, flange thickness and web thickness remain constant.
+The end-section dimensions are listed above. Internal L9 domain boundaries
+are omitted.
+
 **Input-coordinate convention:** the CSF YAML uses the key `z` for the longitudinal station of a section. That station corresponds to the solver's `x`. A vertex pair in the CSF section corresponds to the solver's transverse `(y, z)` coordinates. Do not interpret the section-station key as the vertical structural coordinate.
 
 ### 1.3 Material definition
