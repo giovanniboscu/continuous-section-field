@@ -282,7 +282,7 @@ The status check creates a timestamped log directory under `I-Shape_tapered_vari
 
 ### 2.4 Run the complete campaign with one command
 
-After the path correction, from `I-Shape_benchmarks/` run:
+From I-Shape_benchmarks/, run:
 
 ```bash
 python tools/run_l9.py all --fail-fast
@@ -335,7 +335,7 @@ The runner executes the solvers only. It does **not** automatically calculate RM
 
 ### 2.6 Logs, interruption and success criteria
 
-With `ROOT` corrected as above, every runner invocation creates:
+Every invocation of the supplied v1.1 runner creates a timestamped log directory:
 
 ```text
 I-Shape_tapered_variable/L9/logs/<timestamp>/
