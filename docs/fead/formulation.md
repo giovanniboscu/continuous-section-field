@@ -1,8 +1,6 @@
 # DRAFT
 
-# CSF-CUF: Coupling a Continuous Geometry-Material Field to the Carrera Unified Formulation
-
-*A variational derivation with explicit fundamental nuclear operators*
+# Variational coupling of the prescribed continuous geometry–material field with CUF
 
 ### Theoretical foundation and scope of the CSF-CUF extension
 
