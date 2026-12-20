@@ -203,7 +203,7 @@ Each reference uses OpenSees eight-node `stdBrick` H8 elements and has recorded 
 
 Do **not** run `fem_driver.py`, `run_all_convergence.sh`, or any other OpenSees solve just to regenerate the Table 9 or Table 10 reports. The post-processing steps below read the previously calculated B2 and T2 checkpoints only.
 
-## 7. Paper/solver coordinates and normalization
+## 7. Solver coordinates and normalization
 
 The source paper uses `(x_paper, y_paper)` across the section and `z_paper` along the beam. In this implementation, `x_solver` is longitudinal and `(y_solver,z_solver)` are transverse. The post-processing follows the established displacement-component conversion:
 
