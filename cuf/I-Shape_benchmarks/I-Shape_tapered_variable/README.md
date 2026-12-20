@@ -499,7 +499,7 @@ python3 tools/fem_carrera_tables.py \
   I-Shape_convergence_study/results/reproduction/fem_torsion/T2/solution.npz
 ```
 
-These commands calculate the reported extrema and normalization from the saved FEM solutions. They do **not** rerun OpenSees. Use the six-decimal `FEM3D` row, not the final three-decimal display. If the stored model or problem paths are unavailable, use the matching `--model` and `--problem` overrides described in Section 2.7.
+These commands calculate the reported extrema and normalization from the saved FEM solutions. They do **not** rerun OpenSees. Use the six-decimal `FEM3D` row, not the final three-decimal display.
 
 For the recorded tapered campaign, the rows are:
 
