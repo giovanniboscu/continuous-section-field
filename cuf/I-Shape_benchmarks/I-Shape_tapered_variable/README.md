@@ -439,20 +439,6 @@ Here `nx` is the number of mesh divisions along the beam; `nu` and `nv` are the 
 
 Use the six-decimal `FEM3D` row, not the shortened `Three decimals` row, as input to the comparison script. These values belong to the identified campaign. Re-extract them if the FEM solution, physical inputs or postprocessor revision changes. The reporting utility does not by itself establish that B2 and T2 are sufficiently refined for every quantity being compared.
 
-#### If a checkpoint was moved to another machine
-
-The checkpoint stores paths to the model and problem YAML. If those original paths no longer exist, provide the relocated files explicitly. For bending:
-
-```bash
-python3 tools/fem_carrera_tables.py \
-  I-Shape_convergence_study/results/reproduction/fem_bending/B2/solution.npz \
-  --model I-Shape_convergence_study/models/model_cuf.yaml \
-  --problem I-Shape_convergence_study/problems/bending_problem.yaml
-```
-
-For torsion, use its checkpoint and `I-Shape_convergence_study/problems/torsion_halfwave.yaml`. The options `--model` and `--problem` are supported with **one checkpoint at a time**.
-
-Overrides must point to the same physical definitions used to generate the FEM solution. The utility cannot establish that correspondence merely from relocated filenames. In particular, do not override a prismatic checkpoint with the tapered model: doing so changes the reporting inputs, not the FEM solution, and would produce an inconsistent comparison.
 
 ### 2.8 Generate the Markdown comparison tables
 
