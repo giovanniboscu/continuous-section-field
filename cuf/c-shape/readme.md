@@ -370,6 +370,8 @@ The initial section at `x = 0` is fully clamped. In the solid model, the constra
 
 The load specified by the problem is a **concentrated force of magnitude −1 N in the global z direction**, applied at `(x,y,z) = (20000,0,−500) mm`. The action is therefore localized at the free end, at a point on the section. Representing a point force can produce highly localized, discretization-dependent stress fields near the point of application. Direct comparison of pointwise stress maxima in these regions should be treated with caution.
 
+![C-section cantilever with applied point load](img/mensola_C_carico_puntuale.jpg)
+
 ## 6. Numerical configuration of the benchmark
 
 ### 6.1 CSF partition into nine quadrilateral domains
