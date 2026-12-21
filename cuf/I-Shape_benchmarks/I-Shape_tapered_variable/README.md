@@ -28,7 +28,7 @@ The method combines:
 
 Within each load family, the physical beam, loading, supports and longitudinal numerical settings remain unchanged. The cross-sectional partition changes. This allows differences between the solutions to be investigated as a consequence of that partition, rather than an intentional change of the physical problem.
 
-A finer partition is not, by itself, proof of a more accurate result. The 120-domain solution is another numerical approximation, not an exact analytical solution. This guide defines and runs the cases; it does not report a convergence result or establish an independent validation.
+A finer partition is not, by itself, proof of a more accurate result. The 120-domain solution is another numerical approximation. This guide defines and runs the cases; it does not report a convergence result or establish an independent validation.
 
 ### 1.2 Coordinates, dimensions and units
 
@@ -62,11 +62,11 @@ Thus *tapered* refers here to the changing section height, not to a changing fla
                             |
               +---------------------------+
               |        UPPER FLANGE       |
-              +---------+-------+---------+
+              +---------+       +---------+
                         |       |
                         |  WEB  |
                         |       |
-              +---------+-------+---------+
+              +---------+       +---------+
               |        LOWER FLANGE       |
               +---------------------------+
                             |
