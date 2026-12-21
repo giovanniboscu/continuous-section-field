@@ -1,0 +1,18 @@
+# Optional CSF geometry/property inspection; not a CUF solver configuration.
+# Run from models/: csf-actions bridge_geometry_L9_14domains.yaml action.yaml
+CSF_ACTIONS:
+  stations:
+    station_edge: [0.0]
+  actions:
+    - plot_volume_3d:
+        params:
+          title: "Bridge-like L9: 14 domains"
+          equalize_z: false
+    - plot_section_2d:
+        stations: [station_edge]
+        show_ids: true
+        show_vertex_ids: true
+        show_legenda: false
+    - section_selected_analysis:
+        stations: [station_edge]
+        properties: [A, Cx, Cy, Ix, Iy, Ixy, Ip, I1, I2, rx, ry, Wx, Wy]

@@ -1,0 +1,55 @@
+# Bridge-like L9 refinement: 28 conforming quadrilateral domains.
+# Increase relative to the 14-domain baseline: 100%.
+# Nested sequence: 14 -> 21 -> 28. Geometry/materials/loads/clamps unchanged.
+# CSF geometry is embedded below to keep this delivery in cases/ and problems/ only.
+# model.csf_yaml intentionally points to THIS file; the CSF reader uses its CSF block.
+# SI units: m, N, Pa. E=210 GPa, nu=0.30, length=100 m.
+# Required shared adapters are already installed by the user; none are bundled here.
+# This is a convergence INPUT, not a computed convergence result.
+model:
+  csf_yaml: ../models/bridge_geometry_L9_28domains.yaml
+problem:
+  type: composite
+  load:
+    adapter: csf.cuf.adapters.problem.uniform_surface_multi
+    surfaces:
+    - polygon_name: top_flange_01_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_01_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_02_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_02_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_03_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_03_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_04_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_04_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_05_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_05_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_06_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_06_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_07_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_07_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_08_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_08_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_09_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_09_b
+      edge_start_point_id: 2
+    components:
+      z: -10000.0
+  constraint:
+    adapter: csf.cuf.adapters.problem.constraints.full_clamp

@@ -1,0 +1,25 @@
+# SI units: m, N, Pa. Uniform traction per actual surface area.
+model:
+  csf_yaml: ../models/bridge_geometry_L9_14domains.yaml
+
+problem:
+  type: composite
+  load:
+    adapter: csf.cuf.adapters.problem.uniform_surface_multi
+    surfaces:
+      - {polygon_name: top_flange_01, edge_start_point_id: 2}
+      - {polygon_name: top_flange_02, edge_start_point_id: 2}
+      - {polygon_name: top_flange_03, edge_start_point_id: 2}
+      - {polygon_name: top_flange_04, edge_start_point_id: 2}
+      - {polygon_name: top_flange_05, edge_start_point_id: 2}
+      - {polygon_name: top_flange_06, edge_start_point_id: 2}
+      - {polygon_name: top_flange_07, edge_start_point_id: 2}
+      - {polygon_name: top_flange_08, edge_start_point_id: 2}
+      - {polygon_name: top_flange_09, edge_start_point_id: 2}
+    components:
+      z: -10000.0
+
+  constraint:
+    # Independent local component: all three amplitudes at BOTH ends.
+    # Same equations as the upstream bridge; no point anchor.
+    adapter: csf.cuf.adapters.problem.constraints.full_clamp

@@ -1,0 +1,156 @@
+# Same physical load and constraints; external 144-domain CSF model.
+model:
+  csf_yaml: ../models/bridge_geometry_L9_144domains.yaml
+problem:
+  type: composite
+  load:
+    adapter: csf.cuf.adapters.problem.uniform_surface_multi
+    surfaces:
+    - polygon_name: top_flange_01_a_a_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_01_a_a_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_01_a_b_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_01_a_b_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_01_b_a_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_01_b_a_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_01_b_b_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_01_b_b_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_02_a_a_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_02_a_a_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_02_a_b_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_02_a_b_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_02_b_a_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_02_b_a_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_02_b_b_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_02_b_b_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_03_a_a_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_03_a_a_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_03_a_b_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_03_a_b_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_03_b_a_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_03_b_a_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_03_b_b_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_03_b_b_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_04_a_a_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_04_a_a_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_04_a_b_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_04_a_b_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_04_b_a_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_04_b_a_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_04_b_b_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_04_b_b_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_05_a_a_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_05_a_a_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_05_a_b_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_05_a_b_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_05_b_a_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_05_b_a_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_05_b_b_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_05_b_b_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_06_a_a_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_06_a_a_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_06_a_b_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_06_a_b_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_06_b_a_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_06_b_a_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_06_b_b_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_06_b_b_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_07_a_a_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_07_a_a_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_07_a_b_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_07_a_b_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_07_b_a_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_07_b_a_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_07_b_b_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_07_b_b_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_08_a_a_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_08_a_a_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_08_a_b_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_08_a_b_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_08_b_a_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_08_b_a_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_08_b_b_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_08_b_b_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_09_a_a_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_09_a_a_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_09_a_b_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_09_a_b_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_09_b_a_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_09_b_a_b
+      edge_start_point_id: 2
+    - polygon_name: top_flange_09_b_b_a
+      edge_start_point_id: 2
+    - polygon_name: top_flange_09_b_b_b
+      edge_start_point_id: 2
+    components:
+      z: -10000.0
+  constraint:
+    adapter: csf.cuf.adapters.problem.constraints.full_clamp

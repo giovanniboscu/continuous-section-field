@@ -1,0 +1,14 @@
+# Uniform opposite LINE loads at the left/right TOP corners, in N/m.
+# Same points, signs and amplitude as the upstream bridge-like problem.
+model:
+  csf_yaml: ../models/bridge_geometry_L9_14domains.yaml
+
+problem:
+  type: composite
+
+  load:
+    adapter: csf.cuf.adapters.problem.top_edge_torsion_uniform
+    amplitude: -100000.0
+
+  constraint:
+    adapter: csf.cuf.adapters.problem.constraints.full_clamp

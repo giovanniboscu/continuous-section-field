@@ -1,0 +1,17 @@
+# Bridge-like L9 refinement: 28 conforming quadrilateral domains.
+# Increase relative to the 14-domain baseline: 100%.
+# Nested sequence: 14 -> 21 -> 28. Geometry/materials/loads/clamps unchanged.
+# CSF geometry is embedded below to keep this delivery in cases/ and problems/ only.
+# model.csf_yaml intentionally points to THIS file; the CSF reader uses its CSF block.
+# SI units: m, N, Pa. E=210 GPa, nu=0.30, length=100 m.
+# Required shared adapters are already installed by the user; none are bundled here.
+# This is a convergence INPUT, not a computed convergence result.
+model:
+  csf_yaml: ../models/bridge_geometry_L9_28domains.yaml
+problem:
+  type: composite
+  load:
+    adapter: csf.cuf.adapters.problem.top_edge_torsion_uniform
+    amplitude: -100000.0
+  constraint:
+    adapter: csf.cuf.adapters.problem.constraints.full_clamp

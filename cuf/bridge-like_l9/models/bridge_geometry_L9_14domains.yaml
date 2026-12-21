@@ -1,0 +1,139 @@
+# Prismatic bridge-like section: 14 conforming quadrilateral domains for L9.
+# Geometry source:
+# https://github.com/giovanniboscu/continuous-section-field/blob/main/cuf/bridge-like/models/bridge_geometry.yaml
+# Units retained from the source: m, N, Pa.
+# Longitudinal coordinate in CSF: z; polygon coordinates are sectional coordinates.
+# weight is the absolute Young modulus E = 210 GPa; nu = 0.3.
+#
+# Partition: top flange 9 + left web 2 + right web 2 + bottom flange 1.
+# Every quadrilateral is ordered counter-clockwise.
+# Web split coordinate is on the original outer edge:
+# abs(y_split) = 4.491 + (-1.535 - 0.837) * (3.650 - 4.491) / (-2.155 - 0.837)
+#              = 3.8242713903743315.
+# This is a starting partition, not a convergence-qualified mesh.
+# This file defines geometry/material fields only; retain the analysis case's
+# longitudinal discretization, loads, boundary conditions and L9 plugin settings.
+
+CSF:
+  sections:
+    S0:
+      z: 0.0
+      polygons: &bridge_l9_polygons
+        - name: top_flange_01
+          weight: &steel_E 210000000000.0
+          vertices:
+            - [-7.600, 0.999]
+            - [-4.491, 0.837]
+            - [-4.491, 1.295]
+            - [-7.600, 1.295]
+
+        - name: top_flange_02
+          weight: *steel_E
+          vertices:
+            - [-4.491, 0.837]
+            - [-3.737, 0.540]
+            - [-3.737, 1.295]
+            - [-4.491, 1.295]
+
+        - name: top_flange_03
+          weight: *steel_E
+          vertices:
+            - [-3.737, 0.540]
+            - [-3.486, 0.837]
+            - [-3.486, 1.295]
+            - [-3.737, 1.295]
+
+        - name: top_flange_04
+          weight: *steel_E
+          vertices:
+            - [-3.486, 0.837]
+            - [-1.954, 0.999]
+            - [-1.954, 1.295]
+            - [-3.486, 1.295]
+
+        - name: top_flange_05
+          weight: *steel_E
+          vertices:
+            - [-1.954, 0.999]
+            - [1.954, 0.999]
+            - [1.954, 1.295]
+            - [-1.954, 1.295]
+
+        - name: top_flange_06
+          weight: *steel_E
+          vertices:
+            - [1.954, 0.999]
+            - [3.486, 0.837]
+            - [3.486, 1.295]
+            - [1.954, 1.295]
+
+        - name: top_flange_07
+          weight: *steel_E
+          vertices:
+            - [3.486, 0.837]
+            - [3.737, 0.540]
+            - [3.737, 1.295]
+            - [3.486, 1.295]
+
+        - name: top_flange_08
+          weight: *steel_E
+          vertices:
+            - [3.737, 0.540]
+            - [4.491, 0.837]
+            - [4.491, 1.295]
+            - [3.737, 1.295]
+
+        - name: top_flange_09
+          weight: *steel_E
+          vertices:
+            - [4.491, 0.837]
+            - [7.600, 0.999]
+            - [7.600, 1.295]
+            - [4.491, 1.295]
+
+        - name: left_web_upper
+          weight: *steel_E
+          vertices:
+            - [-3.303, -1.535]
+            - [-3.737, 0.540]
+            - [-4.491, 0.837]
+            - [-3.8242713903743315, -1.535]
+
+        - name: left_web_lower
+          weight: *steel_E
+          vertices:
+            - [-3.303, -1.535]
+            - [-3.8242713903743315, -1.535]
+            - [-3.650, -2.155]
+            - [-2.503, -1.832]
+
+        - name: right_web_upper
+          weight: *steel_E
+          vertices:
+            - [3.8242713903743315, -1.535]
+            - [4.491, 0.837]
+            - [3.737, 0.540]
+            - [3.303, -1.535]
+
+        - name: right_web_lower
+          weight: *steel_E
+          vertices:
+            - [2.503, -1.832]
+            - [3.650, -2.155]
+            - [3.8242713903743315, -1.535]
+            - [3.303, -1.535]
+
+        - name: bottom_flange
+          weight: *steel_E
+          vertices:
+            - [-3.650, -2.155]
+            - [3.650, -2.155]
+            - [2.503, -1.832]
+            - [-2.503, -1.832]
+
+    S1:
+      z: 100.0
+      polygons: *bridge_l9_polygons
+
+  shear_weight_laws:
+    - 'iso(0.3)'

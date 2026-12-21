@@ -1,0 +1,47 @@
+# L9 h-refinement: 21 domains (50% above the 14-domain baseline).
+# Keep the original 10 longitudinal elements, degree 6, MITC, Gauss 8 and eq1..eq5.
+# Merge cases/ and problems/ into the existing bridge-like_l9 example folder.
+# Reuses the existing local adapters/output/bridge_response.py; not redistributed.
+# Geometry is included in the referenced problem YAML; no new models/ files needed.
+# No case-level problem.adapter: use the existing composite loader.
+case:
+  name: bridge_bending_lagrangeL9_21domains_FEM10
+problem:
+  yaml: ../problems/bending_L9_21domains.yaml
+cuf:
+  basis: lagrangeL9
+  order: 2
+  basis_options:
+    domain_source: csf_polygons
+    mapping: isoparametric
+    connectivity: shared_points
+    boundary_tolerance: 1.0e-10
+longitudinal:
+  method: finite_element
+  elements: 10
+  basis: lagrange
+  order: 6
+section_integration:
+  method: fixed_gauss_polygon
+  gauss_order: 8
+solver:
+  correctionMITC: true
+  verifyMITCAssembly: true
+  equilibration:
+    iterations:
+    - 1
+    - 2
+    - 3
+
+sampling:
+  stations:
+  - 0.0
+  - 0.25
+  - 0.5
+  - 0.75
+  - 1.0
+  displacement_samples: 201
+  stress_grid: 51
+output:
+  adapter: ../adapters/bridge_response.py
+  directory: ../output/bending_lagrangeL9_21domains_FEM10

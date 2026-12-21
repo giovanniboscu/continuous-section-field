@@ -5,3 +5,5 @@ venv/
 *.py[cod]
 #fine
 dist/
+/cuf/bridge-like_l9/output/
+/cuf/bridge-like_l9/diagnostics/kkt_checkpoint/kkt_matrix.npz
