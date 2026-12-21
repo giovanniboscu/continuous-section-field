@@ -167,7 +167,6 @@ Finite elements divide the beam length into intervals. Their polynomial order de
 | Mapping / connectivity | `isoparametric` / `shared_points` | `isoparametric` / `shared_points` |
 | Longitudinal elements | 5 | 12 |
 | Longitudinal polynomial order | 8 | 9 |
-| Longitudinal `gauss_order` | 15 | 15 |
 | `material_polynomial_degree` | 1 | 1 |
 | Sectional integration method | `fixed_gauss_polygon` | `fixed_gauss_polygon` |
 | Sectional `gauss_order` | 12 | 12 |
