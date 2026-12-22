@@ -241,12 +241,21 @@ The adapter `full_clamp_node_dependent.py` in `adapters/problem/constraints/` im
 
 `LinearConstraintAugmenter` in `solver/linear_constraint.py` constructs the augmented system
 
-$$
-\begin{bmatrix}K&A^T\\ A&0\end{bmatrix}
-\begin{bmatrix}q\\\mu\end{bmatrix}
+```math
+\begin{bmatrix}
+K & A^T \\
+A & 0
+\end{bmatrix}
+\begin{bmatrix}
+q \\
+\mu
+\end{bmatrix}
 =
-\begin{bmatrix}f\\0\end{bmatrix}.
-$$
+\begin{bmatrix}
+f \\
+0
+\end{bmatrix}.
+```
 
 The rows associated with $\mu$ impose the end conditions. The counts plotted in Figure 10 are the displacement unknowns prior to augmentation. The augmented algebraic solver can equilibrate this system before solving and map the result back to the original unknowns. Equilibration changes the scaling of the equations and unknowns, preserving the underlying equilibrium system.
 
