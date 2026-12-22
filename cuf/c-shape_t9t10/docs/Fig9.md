@@ -1,5 +1,25 @@
 [Overview](../README.md) · [Figure 10](Fig10.md)
 
+## Reproducibility
+
+The following guides provide step-by-step instructions for independently
+reproducing the numerical results, starting from the YAML input files
+and proceeding through solution, numerical verification and graphical
+post-processing.
+
+- **[Figure 9 - Displacement and axial stress distributions](reproducibility_Figure9.md)**  
+  Reproduce the longitudinal displacement and axial stress profiles
+  for the four selected kinematic models.
+
+- **[Figure 10 - Accuracy versus degrees of freedom](reproducibility_Figure10.md)**  
+  Reproduce all 26 numerical configurations, calculate relative errors
+  against the full LE solution and compare the results with Table 1
+  of the original paper.
+
+Both guides also describe how to recover and visualize displacement,
+strain and stress fields directly from the computed CSF–CUF solutions.
+
+
 # Figure 9 · Displacement and axial stress along the free edge
 
 Start with the full LE model. Then shorten the region that uses LE9 and change the Taylor order outside it. The upper panel shows the deflection along the edge. The lower panel shows how sharply axial stress rises beneath the load.
