@@ -631,10 +631,10 @@ conditions, without modifying the solver source code.
 
 ### Individual kinematic models
 
-- [Uniform Lagrange expansion — LE](Fig9_LE_YAML.md)
-- [Mixed Lagrange–Taylor expansion — LE13–TE4](Fig9_LE13_TE4_YAML.md)
-- [Mixed Lagrange–Taylor expansion — LE9–TE7](Fig9_LE9_TE7_YAML.md)
-- [Mixed Lagrange–Taylor expansion — LE5–TE8](Fig9_LE5_TE8_YAML.md)
+- [Uniform Lagrange expansion - LE](Fig9_LE_YAML.md)
+- [Mixed Lagrange–Taylor expansion - LE13–TE4](Fig9_LE13_TE4_YAML.md)
+- [Mixed Lagrange–Taylor expansion - LE9–TE7](Fig9_LE9_TE7_YAML.md)
+- [Mixed Lagrange–Taylor expansion - LE5–TE8](Fig9_LE5_TE8_YAML.md)
 
 Each document explains the configuration parameters, their mechanical
 and numerical meaning, the nodal assignment of transverse expansions,
