@@ -377,6 +377,18 @@ The percentage refers to the potential entries of the
 local matrix, not to the measured reduction in execution
 time or global sparse matrix storage.
 
+> **Extension to all three mixed kinematic models**
+>
+> The rectangular block structure described above is not
+> restricted to the LE13–TE4 configuration.
+>
+> A detailed graphical comparison of the transition elements
+> for LE13–TE4, LE9–TE7 and LE5–TE8, including their nodal
+> assignments, individual block dimensions and complete
+> element stiffness matrices, is provided in:
+>
+> [Transition elements and rectangular stiffness blocks](Transition_blocks.md)
+
 ### 6.4 Implementation in CSF-CUF
 
 `GlobalDOFLayout` in `solver/assembly.py` assigns each
