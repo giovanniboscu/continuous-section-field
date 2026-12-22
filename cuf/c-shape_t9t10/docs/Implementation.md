@@ -116,7 +116,7 @@ The following table gives the actual classification of the reconstructed YAML as
 
 | Case family | TE / LE9 nodes | Pure TE / mixed / pure LE elements | Transition element numbers | Transition intervals (m) |
 |---|---:|---:|---:|---|
-| LE | 0 / 67 | 0 / 0 / 22 | — | — |
+| LE | 0 / 67 | 0 / 0 / 22 | - | - |
 | LE13_TE | 26 / 41 | 8 / 2 / 12 | 5, 18 | 0.200–0.266667; 0.733333–0.800 |
 | LE9_TE | 38 / 29 | 12 / 2 / 8 | 7, 16 | 0.333333–0.400; 0.600–0.666667 |
 | LE5_TE | 50 / 17 | 16 / 2 / 4 | 9, 14 | 0.425–0.450; 0.550–0.575 |
