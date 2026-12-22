@@ -1,4 +1,4 @@
-# Figure 9 — From the physical problem to the YAML configuration
+# Figure 9 - From the physical problem to the YAML configuration
 
 [Benchmark overview](../README.md) · [Theoretical implementation](Implementation.md) · [Figure 9 reproduction](Fig9.md) · [Figure 10 reproduction](Fig10.md)
 
