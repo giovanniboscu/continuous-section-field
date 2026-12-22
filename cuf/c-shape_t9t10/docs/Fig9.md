@@ -6,19 +6,7 @@ Start with the full LE model. Then shorten the region that uses LE9 and change t
 
 ![Computed edge profiles for four CSF–CUF models with the digitized ABAQUS trace](images/Fig9.png)
 
-
-All four CSF–CUF curves are generated directly from independently
-computed numerical solutions using the scripts provided in this repository.
-
-The ABAQUS reference curve is reconstructed from numerical coordinate
-pairs extracted from the published graph and supplied as CSV files.
-
-The entire figure, including curves, markers, axes and legends, is
-generated programmatically. No graphical fragment of the original
-figure is used, despite the remarkably close visual agreement.
-
-The reproduction requires no ABAQUS installation.
-
+The coloured curves come from four CSF–CUF runs. The black ABAQUS line is a digitized reference from the published figure. Gaps in the stress trace mark obscured sections. The reproduction requires no ABAQUS installation.
 
 ## Before you start
 
@@ -88,3 +76,119 @@ done
 ```
 
 **What to look for.** LE5_TE8 tracks the central stress peak within 1% of full LE while its displacement magnitude is about 11.7% smaller. Compare the smaller stress dips away from midspan as well. A match at B alone leaves most of the curve untested.
+
+## 4. Additional results from the standard CSF–CUF post-processor
+
+The following plots illustrate the fields available from the computed displacement solution using the standard CSF–CUF post-processing tool, `plot_strain_stress_boundary_v10.py`. They are generated from the numerical solution, independently of the published reference curves; they are not excerpts from the article.
+
+### Longitudinal displacement and axial stress
+
+The longitudinal profiles are evaluated along the polygon vertices. The thin red rectangles identify the profiles relevant to the Figure 9 comparison. The horizontal coordinate is the normalized distance along the beam, from 0 to 1.
+
+**Vertical displacement,** $u_z$.
+
+![Longitudinal vertical displacement at the vertices of polygons 8 and 9, with the comparison profile highlighted](images/uz_along_boundary_part05_highlighted.webp)
+
+**Axial stress,** $\sigma_{xx}$.
+
+![Longitudinal axial stress at the vertices of polygons 8 and 9, with the comparison profile highlighted](images/sigma_xx_along_boundary_part05_highlighted.webp)
+
+In the CSF coordinate system, x is the longitudinal direction. The axial stress component is therefore `sigma_xx`, corresponding to the axial stress reported in the article. Its highlighted profile is on Polygon ID 9, vertex 1, at y = 0.100 m and z = 0.045 m.
+
+### Stress distributions around a transverse polygon perimeter
+
+These plots show stress components along the perimeter of a polygon in the midspan section (x = 0.5 m). The horizontal coordinate is the actual cumulative perimeter distance, in metres, rather than a normalized coordinate. V0, V1, V2 and V3 identify the vertices; V0 (close) closes the contour.
+
+**Axial stress.**
+
+![Axial stress along the polygon perimeter at midspan](images/sigma_xx_along_perimeter.webp)
+
+**Vertical normal stress.**
+
+![Vertical normal stress along the polygon perimeter at midspan](images/sigma_zz_along_perimeter.webp)
+
+The plot titles and the `--polygon-ids` option use zero-based CSF polygon IDs. The perimeter output directories and exported `polygon_index` use one-based numbering. For example, Polygon ID 9 corresponds to `polygon_010`. Use the plot title to identify the sampled polygon.
+
+### Transverse field maps at midspan
+
+The standard post-processor also evaluates displacement, strain and stress fields across the Y–Z section. The maps preserve the polygon subdivision of the CSF model.
+
+**Horizontal displacement,** $u_y$.
+
+![Horizontal displacement on the transverse Y–Z section](images/uy_transverse.webp)
+
+**Engineering shear strain,** $\gamma_{xz}$.
+
+![Engineering shear strain on the transverse Y–Z section](images/gamma_xz_transverse.webp)
+
+**Shear stress,** $\tau_{xz}$.
+
+![Shear stress on the transverse Y–Z section](images/tau_xz_transverse.webp)
+
+**Transverse shear stress vector field.**
+
+![Shear stress vector field on the transverse Y–Z section](images/shear_stress_vector_transverse.webp)
+
+These additional plots demonstrate the field-recovery capabilities of the framework beyond the two profiles selected in the published Figure 9. They are illustrative computed results, not additional comparisons with the paper.
+
+
+## Extended strain and stress recovery
+
+The computed CSF–CUF solution is not limited to the quantities
+presented in the published benchmark.
+
+The general-purpose CSF–CUF post-processing tool provides:
+
+- Longitudinal strain and stress distributions along polygon vertices.
+- Transverse strain and stress distributions along polygon perimeters.
+- Full cross-sectional strain and stress maps.
+- Numerical data associated with the generated figures.
+
+All quantities are recovered directly from the computed displacement
+field and the CSF geometry and material definitions.
+
+No published numerical results are required for this post-processing,
+and no additional solution of the mechanical problem is necessary.
+
+The following examples use the `LE13_TE4` solution.
+Run them from `cuf/c-shape_t9t10` after computing the case.
+
+### 1. Longitudinal distributions
+
+```bash
+python -m csf.cuf.tools.plot_strain_stress_boundary_v10 \
+  --csf-yaml models/C12_reconstructed.yaml \
+  --checkpoint Fig9/output/Fig9_LE13_TE4/Fig9_LE13_TE4.cuf.npz \
+  --points 201 \
+  --output-dir Fig9/output/stress_longitudinal
+```
+
+### 2. Transverse perimeter distributions at midspan
+
+```bash
+python -m csf.cuf.tools.plot_strain_stress_boundary_v10 \
+  --csf-yaml models/C12_reconstructed.yaml \
+  --checkpoint Fig9/output/Fig9_LE13_TE4/Fig9_LE13_TE4.cuf.npz \
+  --transverse-x 0.5 \
+  --transverse-perimeter-only \
+  --transverse-perimeter-points 201 \
+  --output-dir Fig9/output/stress_transverse
+```
+
+### 3. Cross-sectional strain and stress maps at midspan
+
+```bash
+python -m csf.cuf.tools.plot_strain_stress_boundary_v10 \
+  --csf-yaml models/C12_reconstructed.yaml \
+  --checkpoint Fig9/output/Fig9_LE13_TE4/Fig9_LE13_TE4.cuf.npz \
+  --transverse-x 0.5 \
+  --transverse-grid 120 \
+  --transverse-vector-grid 60 \
+  --output-dir Fig9/output/stress_maps
+```
+
+The longitudinal coordinate is expressed in metres and stresses
+are expressed in pascals, consistently with the CSF model.
+
+The same commands can be applied to any computed configuration
+by selecting the corresponding displacement checkpoint.
