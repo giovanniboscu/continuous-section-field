@@ -24,7 +24,20 @@ $$
 
 ![Comparison of the transverse origins, reconstructed from Figure 7 and C12_reconstructed.yaml](images/coordinate_origins.png)
 
-*Coordinate schematic derived from Figure 7 and the CSF polygon model. Both representations locate A and B on the same free edge.*
+*Coordinate schematic derived from Figure 7 and the CSF polygon model.
+Both cross-sections have identical physical dimensions, with an overall
+width of 100 mm and a wall thickness of 5 mm. The difference between
+95 mm and 100 mm arises solely from the choice of transverse coordinate
+origin: the inner face of the web in the paper and the outer face in
+CSF-CUF. Points A and B therefore occupy exactly the same physical
+positions in both representations.*
+
+For a general description of the coordinate conventions adopted
+by CSF-CUF, see [Coordinate systems](../../docs/coordinate_systems.md).
+
+
+---
+
 
 | Quantity | Paper, §5.1 and Fig. 7 | CSF–CUF (m) |
 |---|---|---|
