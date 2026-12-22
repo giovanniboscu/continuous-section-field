@@ -76,12 +76,12 @@ The detailed technical document traces the node-dependent approximation in Equat
 
 Compare four models over the entire span. Start with the displacement curves, then inspect the sharp stress peak at B and the smaller variations near the transition regions. An optional overlay adds the digitized ABAQUS trace from the paper.
 
-**[Reproduce Figure 9 — Four displacement and stress profiles](docs/Fig9.md)**
+**[Reproduce Figure 9 - Four displacement and stress profiles](docs/Fig9.md)**
 
 ### Figure 10 · How much accuracy does a smaller model retain?
 
 Compare 26 models at B. Each point relates the number of displacement unknowns to the difference from a full Lagrange calculation. A separate comparison with Table 1 checks how closely the calculated values reproduce the published numbers.
 
-**[Reproduce Figure 10 — Model size, relative errors and Table 1](docs/Fig10.md)**
+**[Reproduce Figure 10 - Model size, relative errors and Table 1](docs/Fig10.md)**
 
 Each guide includes its own setup, commands, expected files and numerical checks. Either study can run first.
