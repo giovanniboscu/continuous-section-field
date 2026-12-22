@@ -12,8 +12,9 @@ from csf.cuf.core.basis_plugins import (
 class NodalBasis(CUFBasis):
     """Expose the union of functions for integration and an ordered subset per node."""
 
-    def __init__(self, labels, bases, order):
+    def __init__(self, labels, bases, order, *, section_provider=None):
         self.order = order
+        self._section_provider = section_provider
         self._le9 = bases.get("LE9")
         self._nodes = tuple(bases[label] for label in labels)
         terms = []
@@ -47,10 +48,46 @@ class NodalBasis(CUFBasis):
         base, local = self._term(tau)
         return base.derivative(local, direction, y, z, x=x)
 
-    def compiled_transverse_representation(self):
-        """Export the catalogue in physical powers on each prismatic L9 cell."""
-        if self._le9 is None:
+    def _compiled_te_representation(self):
+        """Export pure TE monomials on the existing prismatic CSF domains."""
+        provider = self._section_provider
+        if provider is None:
             return None
+
+        # Do not freeze variable geometry or encode excluded child domains
+        # as solid polygons in a static v4 checkpoint.
+        x0, x1 = provider.longitudinal_domain()
+        left = tuple(provider.domains(x0))
+        right = tuple(provider.domains(x1))
+        if not left or len(left) != len(right):
+            return None
+        for a, b in zip(left, right):
+            if (a.domain_id != b.domain_id
+                    or a.excluded_vertices or b.excluded_vertices
+                    or a.weightabs == 0 or b.weightabs == 0
+                    or len(a.vertices) != 4 or len(b.vertices) != 4
+                    or not np.array_equal(a.vertices, b.vertices)):
+                return None
+
+        vertices = np.asarray([d.vertices for d in left], dtype=float)
+        if not np.all(np.isfinite(vertices)):
+            return None
+
+        # F_tau(y,z) = y**p * z**q on every domain. There is no LE9
+        # interpolation and no change to the nodal catalogue or solved DOFs.
+        width = self.order + 1
+        coeff = np.zeros((len(left), self.size, width, width), dtype=float)
+        for column, (base, local) in enumerate(self._terms):
+            p, q = base.exponents(local)
+            coeff[:, column, p, q] = 1.0
+
+        return {"kind": "domain_y_z_power", "domain_vertices": vertices,
+                "coefficients": coeff}
+
+    def compiled_transverse_representation(self):
+        """Export the catalogue in physical powers on prismatic CSF domains."""
+        if self._le9 is None:
+            return self._compiled_te_representation()
         le = self._le9.compiled_transverse_representation()
         if le is None or le["kind"] != "domain_y_z_power":
             return None
@@ -95,7 +132,7 @@ def build(*, order, section_provider, continuous_section_field, options):
             options={'require_prismatic': True})
         if bases['LE9'].provides_longitudinal_derivative:
             raise ValueError('Figure 9 requires prismatic geometry')
-    return NodalBasis(labels, bases, order)
+    return NodalBasis(labels, bases, order, section_provider=section_provider)
 
 
 register_cuf_basis_plugin(CUFBasisPlugin(
