@@ -1,4 +1,13 @@
+## Numerical reproducibility
+
+- [Figure 9 - Displacement and axial stress distributions](docs/Fig9.md)
+- [Figure 10 - Accuracy versus degrees of freedom](docs/Fig10.md)
+- [CSF–CUF implementation details](docs/Implementation.md)
+
+
 # Node-dependent beam kinematics with CSF–CUF
+
+
 
 This example reproduces the thin-walled C-section beam studied in Section 5.1 of the following paper.
 
