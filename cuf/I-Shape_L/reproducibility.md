@@ -271,28 +271,9 @@ fem3d/output/h20_convergence/figures/
 
 The first chart tracks minimum vertical displacement, the second shows its relative change, and the third shows the one-point-per-element interior equilibrium diagnostic.
 
-## 9. Check reference-file identity
 
-The source comparison records SHA-256 checksums for its inputs. These identify the precise checkpoints behind the results in the book. On the supplied saved dataset, the command
 
-```bash
-sha256sum \
-  fem3d/output/h20_convergence/T4_h20.npz \
-  output/taper/carrera_i_shaped_taper80_lagrangeL9_v4_web3/carrera_i_shaped_taper80_lagrangeL9_v4_web3_eq1.cuf.npz \
-  models/carrera_i_shaped_taper80_l9_web3.yaml
-```
-
-produces the following recorded hashes, in the same order:
-
-```text
-525444c97c7614ded0263c7475372f3c7a564127e1418912b424bb4e421251c1
-67b2b69b6522e52d37dc1dbb505b6381e69f435a24d22fae5e7b54971a438705
-66ef4fc835f426a645f949f41d28e2225dd0a2556b9b84a1446f954ca0a300b5
-```
-
-A fresh solve may produce different binary hashes because of software versions and numerical representation. For an independently regenerated run, compare the **physical and numerical results**, not only the file hashes.
-
-## 10. Order of execution and expected outputs
+## 9. Order of execution and expected outputs
 
 | Stage | Command or program | Main output |
 |---|---|---|
