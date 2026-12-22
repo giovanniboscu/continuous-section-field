@@ -1,4 +1,4 @@
-# Figure 9 — Small central LE region with TE8
+# Figure 9 - Small central LE region with TE8
 
 [Shared YAML guide](Fig9_YAML.md) · [Implementation](Implementation.md) · [Figure 9 reproduction](Fig9.md)
 
@@ -78,7 +78,7 @@ Each scalar transverse function contributes three displacement coefficients at a
 |---|---:|---:|---:|---:|
 | TE8 | 45 | 135 | 50 | 6,750 |
 | LE9 | 75 | 225 | 17 | 3,825 |
-| Total | — | — | 67 | **10,575** |
+| Total | - | - | 67 | **10,575** |
 
 The full catalogue contains 120 scalar functions (75 LE9 + 45 TE8). This is the `M` reported by the model/basis log; it is not the number of functions active at every node. The pure TE element dimension is 540 and the pure LE9 element dimension is 900. The two mixed elements have dimensions shown above. The variable block dimensions are accounted for in global assembly.
 
