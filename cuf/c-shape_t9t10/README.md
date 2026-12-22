@@ -14,6 +14,15 @@ Picture a one-metre aluminium channel clamped at both ends. At midspan a downwar
 
 ![Cross-section with twelve patches and side view showing both clamps, the load and point B](docs/images/beam.png)
 
+## CSF model verification
+
+From the benchmark root directory, evaluate the cross-sectional geometry
+and sectional properties using the CSF action configuration.
+
+```bash
+csf-actions models/C12_reconstructed.yaml models/action.yaml
+```
+
 The section is 100 mm wide and 100 mm high, with a uniform thickness of 5 mm. The material is isotropic, with Young’s modulus 71.7 GPa and Poisson’s ratio 0.30.
 
 We follow the lower surface of the upper flange along its free edge. At midspan this line passes through **point B**, 5 mm below the applied force. At each sample we ask how far the flange moves vertically and what normal stress acts along the beam.
