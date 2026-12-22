@@ -6,7 +6,19 @@ Start with the full LE model. Then shorten the region that uses LE9 and change t
 
 ![Computed edge profiles for four CSF–CUF models with the digitized ABAQUS trace](images/Fig9.png)
 
-The coloured curves come from four CSF–CUF runs. The black ABAQUS line is a digitized reference from the published figure. Gaps in the stress trace mark obscured sections. The reproduction requires no ABAQUS installation.
+
+All four CSF–CUF curves are generated directly from independently
+computed numerical solutions using the scripts provided in this repository.
+
+The ABAQUS reference curve is reconstructed from numerical coordinate
+pairs extracted from the published graph and supplied as CSV files.
+
+The entire figure, including curves, markers, axes and legends, is
+generated programmatically. No graphical fragment of the original
+figure is used, despite the remarkably close visual agreement.
+
+The reproduction requires no ABAQUS installation.
+
 
 ## Before you start
 
