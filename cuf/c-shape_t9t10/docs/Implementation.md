@@ -297,6 +297,64 @@ Figure 9 checks spatial behaviour along the edge, including the transition regio
 
 Detailed execution instructions and results are in [Figure 9](Fig9.md) and [Figure 10](Fig10.md). The agreement provides evidence for the implementation on the reconstructed benchmark. It does not by itself establish accuracy for every geometry, material or node-dependent expansion.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+## Detailed YAML configuration and case studies
+
+The preceding sections describe the mathematical formulation and its
+implementation within CSF-CUF. The following documents explain how this
+formulation is translated into executable numerical models using YAML
+configuration files.
+
+Particular attention is given to the separation between the continuous
+section model (CSF), the physical problem (loads and boundary conditions),
+and the CUF kinematic approximation.
+
+This separation allows different kinematic models to be investigated
+while preserving the same geometry, material properties and loading
+conditions, without modifying the solver source code.
+
+### General configuration
+
+- [CSF model, physical problem and CUF configuration](Fig9_YAML.md)
+
+### Individual kinematic models
+
+- [Uniform Lagrange expansion — LE](Fig9_LE_YAML.md)
+- [Mixed Lagrange–Taylor expansion — LE13–TE4](Fig9_LE13_TE4_YAML.md)
+- [Mixed Lagrange–Taylor expansion — LE9–TE7](Fig9_LE9_TE7_YAML.md)
+- [Mixed Lagrange–Taylor expansion — LE5–TE8](Fig9_LE5_TE8_YAML.md)
+
+Each document explains the configuration parameters, their mechanical
+and numerical meaning, the nodal assignment of transverse expansions,
+the resulting degrees of freedom, and the correspondence with the
+models presented in the original article.
+
+Together, these documents provide a step-by-step connection between
+the published theoretical formulation and its fully executable,
+reproducible implementation in CSF-CUF.
+
+
+
+
+
+
+
+
+
+
 ## 10. Paper-to-code index
 
 | Paper | Mathematical role | CSF–CUF source location |
