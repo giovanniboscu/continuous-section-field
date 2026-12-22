@@ -155,6 +155,13 @@ Run them from `cuf/c-shape_t9t10` after computing the case.
 
 ### 1. Longitudinal distributions
 
+
+Before running the post-processing commands, compute the CSF–CUF solutions
+as described in Section 1. The corresponding `.cuf.npz` solution files
+must already exist.
+
+Run the following commands from the `c-shape_t9t10/` directory.
+
 ```bash
 python -m csf.cuf.tools.plot_strain_stress_boundary_v10 \
   --csf-yaml models/C12_reconstructed.yaml \
