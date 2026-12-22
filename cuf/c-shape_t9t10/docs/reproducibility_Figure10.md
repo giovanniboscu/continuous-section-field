@@ -1,6 +1,6 @@
 [Overview](../README.md) · [Figure 9](Fig9.md) · [Implementation](Implementation.md)
 
-# Figure 10 — Reproducing accuracy versus degrees of freedom
+# Figure 10 - Reproducing accuracy versus degrees of freedom
 
 ## 1. Objective and reference
 
@@ -91,7 +91,7 @@ There are 26 case YAML files. Do not copy previously calculated Figure 9 profile
 
 | Family | Taylor orders | LE9 nodes | TE nodes | Cases |
 |---|---|---:|---:|---:|
-| LE | — | 67 | 0 | 1 |
+| LE | - | 67 | 0 | 1 |
 | TE | 2–8 | 0 | 67 | 7 |
 | LE13_TE | 2–8 | 41 | 26 | 7 |
 | LE9_TE | 3–8 | 29 | 38 | 6 |
@@ -336,7 +336,7 @@ for tag in tags:
         [100 * abs((w-w0)/w0), 100 * (s-s0)/s0],
         [float(r["w_error_pct"]), float(r["sigma_signed_error_pct"])],
         rtol=1e-8, atol=1e-8)
-    print(f"{tag:12s} PASS — {dofs:5d} DOFs")
+    print(f"{tag:12s} PASS - {dofs:5d} DOFs")
 
 print("PASS: all 26 profiles, model sizes and plotted errors")
 PY
