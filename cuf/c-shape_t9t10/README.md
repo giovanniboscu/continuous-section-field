@@ -16,7 +16,7 @@ Picture a one-metre aluminium channel clamped at both ends. At midspan a downwar
 
 ## CSF model verification
 
-From the benchmark root directory, evaluate the cross-sectional geometry
+From the c-shape_t9t10 root directory, evaluate the cross-sectional geometry
 and sectional properties using the CSF action configuration.
 
 ```bash
