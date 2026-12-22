@@ -131,10 +131,9 @@ class CSFCUFSolution:
                     ),
                     dtype=float,
                 )
-                active_basis_size = dof_layout.basis_size_at_node(element.node_ids[0])
 
                 for local_node, global_node in enumerate(element.node_ids):
-                    for tau in range(1, active_basis_size + 1):
+                    for tau, alpha in enumerate(dof_layout.active_terms(global_node), 1):
                         for component in range(3):
                             dof = dof_layout.index(
                                 node=global_node,
@@ -143,7 +142,7 @@ class CSFCUFSolution:
                             )
                             coefficients[
                                 local_node,
-                                tau - 1,
+                                alpha - 1,
                                 component,
                             ] = solved_dofs[dof]
 
@@ -1196,7 +1195,12 @@ def solve_case_runs(
         mesh=mesh,
         segments=expansion_segments,
     )
-    if expansion_segments:
+    nodal_indices = getattr(basis, "node_basis_indices", None)
+    if nodal_indices is not None:
+        if expansion_segments:
+            raise ValueError("Nodal assignment cannot use split segment interfaces")
+        element_basis_sizes = None
+    elif expansion_segments:
         element_basis_sizes = tuple(
             int(basis.basis_at(0.5 * (element.x_start + element.x_end)).size)
             for element in mesh.elements
@@ -1227,9 +1231,11 @@ def solve_case_runs(
         mesh=mesh,
         basis_size=int(basis.size),
         element_basis_sizes=element_basis_sizes,
+        node_basis_indices=nodal_indices,
     )
 
     stiffness = CSFCUFGlobalAssembler(
+        assembly=case.solver.assembly,
         element_matrix_builder=element_builder,
     ).assemble(
         mesh=mesh,

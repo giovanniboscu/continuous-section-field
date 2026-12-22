@@ -1,0 +1,31 @@
+# Figure 10. Native CSF-CUF; same longitudinal mesh and nodal assignment as Figure 9.
+case:
+  name: Fig10_LE13_TE4
+problem:
+  yaml: ../../problem/C12_edge.yaml
+  load_adapter: csf.cuf.adapters.problem.loads.double_clamped_point_load
+  constraint_adapter: csf.cuf.adapters.problem.constraints.full_clamp_node_dependent
+cuf:
+  basis: nodal_te_le9
+  order: 4
+  basis_options:
+    node_bases: [TE, TE, TE, TE, TE, TE, TE, TE, TE, TE, TE, TE, TE, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, LE9, TE, TE, TE, TE, TE, TE, TE, TE, TE, TE, TE, TE, TE]
+longitudinal:
+  method: finite_element
+  order: 3
+  element_boundaries: [0.0, 0.05, 0.1, 0.15000000000000002, 0.2, 0.26666666666666666, 0.33333333333333337, 0.4, 0.42500000000000004, 0.45, 0.475, 0.5, 0.525, 0.55, 0.575, 0.6, 0.6666666666666666, 0.7333333333333334, 0.8, 0.8500000000000001, 0.9, 0.95, 1.0]
+  gauss_order: 5
+  material_polynomial_degree: 0
+section_integration:
+  method: fixed_gauss_polygon
+  gauss_order: 9
+solver:
+  correctionMITC: false
+  verifyMITCAssembly: false
+sampling:
+  stations: [0.0, 0.5, 1.0]
+  displacement_samples: 201
+  stress_grid: 41
+output:
+  adapter: ../../output_adapter.py
+  directory: ../output/Fig10_LE13_TE4

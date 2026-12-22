@@ -1,0 +1,13 @@
+# Figures 9 and 10 reconstruction uses the free edge a (100 mm) for load and recovery.
+# The text in section 5.1 gives a-t (95 mm). Units are m and N.
+model:
+  csf_yaml: ../models/C12_reconstructed.yaml
+
+problem:
+  type: double_clamped_point_load
+  x_fraction: 0.5
+  point:
+    y: 0.100
+    z: 0.050
+  components:
+    z: -1000.0

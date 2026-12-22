@@ -60,6 +60,15 @@ class GlobalDOFLayout:
     basis_size: int
     node_basis_sizes: Tuple[int, ...] | None = None
 
+    # One-based catalogue indices, in local DOF order. None preserves the
+    # historical uniform/segmented layout and its assembly path.
+    node_basis_indices: Tuple[Tuple[int, ...], ...] | None = None
+
+    def active_terms(self, node):
+        if self.node_basis_indices is None:
+            return range(1, self.basis_size_at_node(node) + 1)
+        return self.node_basis_indices[node]
+
     def __post_init__(self) -> None:
         if not isinstance(self.number_of_nodes, int):
             raise TypeError("number_of_nodes must be an integer")
@@ -74,6 +83,17 @@ class GlobalDOFLayout:
             raise ValueError("basis_size must be >= 1")
 
         sizes = self.node_basis_sizes
+        if self.node_basis_indices is not None:
+            from operator import index
+            maps = tuple(tuple(index(t) for t in row) for row in self.node_basis_indices)
+            for row in maps:
+                if not row or len(set(row)) != len(row) or min(row)<1 or max(row)>self.basis_size:
+                    raise ValueError("Invalid nodal CUF catalogue indices")
+            counts = tuple(map(len, maps))
+            if sizes is not None and tuple(sizes) != counts:
+                raise ValueError("Inconsistent nodal CUF dimensions")
+            sizes = counts
+            object.__setattr__(self, "node_basis_indices", maps)
         if sizes is None:
             sizes = tuple(self.basis_size for _ in range(self.number_of_nodes))
         else:
@@ -161,8 +181,15 @@ def build_global_dof_layout(
     mesh: LongitudinalMesh1D,
     basis_size: int,
     element_basis_sizes: Tuple[int, ...] | None = None,
+    node_basis_indices=None,
 ) -> GlobalDOFLayout:
     """Build the global DOF numbering from the resolved discretization."""
+
+    if node_basis_indices is not None:
+        if element_basis_sizes is not None:
+            raise ValueError("Select either nodal or element basis indexing")
+        return GlobalDOFLayout(mesh.number_of_nodes, basis_size,
+                               node_basis_indices=node_basis_indices)
 
     if element_basis_sizes is None:
         element_basis_sizes = tuple(int(basis_size) for _ in mesh.elements)
@@ -233,12 +260,16 @@ class CSFCUFGlobalAssembler:
         self,
         *,
         element_matrix_builder,
+        assembly="auto",
     ) -> None:
         if not hasattr(element_matrix_builder, "build_pair"):
             raise TypeError(
                 "element_matrix_builder must expose build_pair(...)"
             )
 
+        if assembly not in ("auto", "classic", "block"):
+            raise ValueError("solver.assembly must be auto, classic or block")
+        self.assembly = assembly
         self.element_matrix_builder = element_matrix_builder
 
     def assemble(
@@ -250,6 +281,68 @@ class CSFCUFGlobalAssembler:
         """Assemble the unconstrained global stiffness matrix."""
 
         layout = dof_layout
+        indexed = layout.node_basis_indices is not None
+        if indexed and self.assembly == "classic":
+            raise ValueError("Indexed bases require solver.assembly=block or auto")
+        # Only auto may fall back. Indexed layouts require their catalogue
+        # indices and cannot be assembled by the classic pair loop.
+        use_blocks = indexed or self.assembly == "block"
+        if self.assembly == "auto" and not indexed:
+            builder = self.element_matrix_builder
+            sectional = getattr(getattr(builder, "nucleus", None),
+                                "sectional_coefficients", None)
+            transverse = getattr(sectional, "integrator", None)
+            longitudinal = getattr(builder, "integrator", None)
+            use_blocks = (
+                callable(getattr(builder, "nodal_blocks", None))
+                and callable(getattr(sectional, "J_matrices", None))
+                and callable(getattr(transverse, "quadrature_points", None))
+                and getattr(sectional, "cache_enabled", True)
+                and hasattr(longitudinal, "points")
+                and hasattr(longitudinal, "weights")
+                and (not (getattr(builder, "correctionMITC", False)
+                          and getattr(builder, "verifyMITCAssembly", False))
+                     or callable(getattr(sectional, "J_batch", None)))
+            )
+        effective = "block" if use_blocks else "classic"
+        print(f"[assembly] requested={self.assembly} effective={effective}", flush=True)
+        if use_blocks:
+            kind = "node-dependent kinematics" if indexed else "block assembly"
+            blocks = {}
+            number_of_elements = len(mesh.elements)
+            for element_index, element in enumerate(mesh.elements, start=1):
+                element_started = time.perf_counter()
+                print(
+                    f"[assembly] element {element_index}/{number_of_elements} "
+                    f"started: {kind}",
+                    flush=True,
+                )
+                terms = [layout.active_terms(i) for i in element.node_ids]
+                build_started = time.perf_counter()
+                local = self.element_matrix_builder.nodal_blocks(element, terms)
+                build_time = time.perf_counter() - build_started
+                scatter_started = time.perf_counter()
+                for (a, b), matrix in local.items():
+                    key = element.node_ids[a], element.node_ids[b]
+                    blocks[key] = blocks.get(key, 0) + csr_matrix(matrix)
+                scatter_time = time.perf_counter() - scatter_started
+                print(
+                    f"[assembly] element {element_index}/{number_of_elements} "
+                    f"complete elapsed={time.perf_counter() - element_started:.1f}s "
+                    f"nodal_blocks={build_time:.1f}s "
+                    f"block_accumulation={scatter_time:.1f}s",
+                    flush=True,
+                )
+            # Sparse scatter without allocating an n_nodes squared table.
+            rows, cols, values = [], [], []
+            for (i, j), matrix in blocks.items():
+                coo = matrix.tocoo()
+                rows.append(coo.row + layout.index(node=i, tau=1, component=0))
+                cols.append(coo.col + layout.index(node=j, tau=1, component=0))
+                values.append(coo.data)
+            return coo_matrix((np.concatenate(values),
+                               (np.concatenate(rows), np.concatenate(cols))),
+                              shape=(layout.total_dofs, layout.total_dofs)).tocsr()
         element_basis_sizes = tuple(
             layout.basis_size_at_node(element.node_ids[0])
             for element in mesh.elements

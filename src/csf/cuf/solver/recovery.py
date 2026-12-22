@@ -142,7 +142,6 @@ class CSFCUFDisplacementRecovery:
         )
 
         N = element.shape_values(xi)
-        active_basis_size = self.dof_layout.basis_size_at_node(element.node_ids[0])
 
         values = np.zeros(
             (
@@ -157,7 +156,7 @@ class CSFCUFDisplacementRecovery:
         ):
             weight = float(N[local_node])
 
-            for tau in range(1, active_basis_size + 1):
+            for tau, alpha in enumerate(self.dof_layout.active_terms(global_node), 1):
                 for component in range(3):
                     dof = self.dof_layout.index(
                         node=global_node,
@@ -166,7 +165,7 @@ class CSFCUFDisplacementRecovery:
                     )
 
                     values[
-                        tau - 1,
+                        alpha - 1,
                         component,
                     ] += weight * self.solution[dof]
 
@@ -190,7 +189,6 @@ class CSFCUFDisplacementRecovery:
         dNdx = element.shape_derivatives_physical(
             xi
         )
-        active_basis_size = self.dof_layout.basis_size_at_node(element.node_ids[0])
 
         values = np.zeros(
             (
@@ -205,7 +203,7 @@ class CSFCUFDisplacementRecovery:
         ):
             weight = float(dNdx[local_node])
 
-            for tau in range(1, active_basis_size + 1):
+            for tau, alpha in enumerate(self.dof_layout.active_terms(global_node), 1):
                 for component in range(3):
                     dof = self.dof_layout.index(
                         node=global_node,
@@ -214,7 +212,7 @@ class CSFCUFDisplacementRecovery:
                     )
 
                     values[
-                        tau - 1,
+                        alpha - 1,
                         component,
                     ] += weight * self.solution[dof]
 

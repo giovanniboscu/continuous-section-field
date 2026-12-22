@@ -1442,7 +1442,7 @@ def save_curve_plot(
         ax.set_xticks([0.0, 0.25, 0.50, 0.75, 1.0])
         ax.set_title(
             f"Polygon ID {int(selected[0]['polygon_index']) - 1}"
-            f" — vertex {selected[0]['vertex_index']}"
+            f" - vertex {selected[0]['vertex_index']}"
         )
         ax.text(
             0.03,

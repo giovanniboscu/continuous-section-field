@@ -385,17 +385,7 @@ class CUFElementMatrixBuilder:
                 )
         return products_data
 
-    def _build_pair_batched(
-        self,
-        *,
-        element: LongitudinalElement1D,
-        tau: int,
-        s: int,
-    ) -> ElementCUFMatrix:
-        """
-        Batched quadrature for all 9 component blocks of one (tau,s) pair.
-        """
-
+    def _term_template(self, tau, s):
         # OPT-KT1: keep the original first-call traversal and order.
         # The template depends on CUF kinematics, not on tau/s or x.
         kinematic_template = getattr(self, "_cached_kinematic_template", None)
@@ -445,6 +435,80 @@ class CUFElementMatrixBuilder:
             kinematic_template = (families_template, tuple(blocks_template))
             self._cached_kinematic_template = kinematic_template
 
+        return kinematic_template, definitions
+
+    def nodal_blocks(self, element, terms):
+        """Contract the same nucleus terms with node-specific rows and columns."""
+        if len(terms) != element.local_size or any(not len(row) for row in terms):
+            raise ValueError("Expected active terms at every local node")
+        (families, blocks), _ = self._term_template(1, 1)
+        sectional = self.nucleus.sectional_coefficients
+        ids = [np.asarray(row, dtype=int) - 1 for row in terms]
+        if not callable(getattr(sectional, "J_matrices", None)):
+            raise TypeError("Block assembly requires sectional.J_matrices")
+        if self.correctionMITC and self.verifyMITCAssembly and not callable(
+            getattr(sectional, "J_batch", None)
+        ):
+            raise TypeError("MITC verification requires sectional.J_batch")
+        # A basic slice keeps uniform/segmented catalogue prefixes as views.
+        def selector(row):
+            if np.array_equal(row, np.arange(len(row))):
+                return slice(len(row))
+            return row
+
+        selectors = [selector(row) for row in ids]
+        pairs = {}
+        for a, left in enumerate(selectors):
+            for b, right in enumerate(selectors):
+                pairs[a, b] = ((left, right) if isinstance(left, slice)
+                               or isinstance(right, slice) else np.ix_(left, right))
+        result = {(a,b): np.zeros((3*len(ids[a]), 3*len(ids[b]))) for a,b in pairs}
+        for x, products, scale in self._longitudinal_product_data(element):
+            matrices = sectional.J_matrices(x, families)
+            for (c,d), definitions in blocks:
+                for idx, key in definitions:
+                    J = matrices[idx]
+                    if J is None:
+                        continue
+                    weights = scale * products[key]
+                    for (a,b), selection in pairs.items():
+                        result[a,b][c::3,d::3] += weights[a,b] * J[selection]
+        if (self.correctionMITC and self.verifyMITCAssembly
+                and element.index not in self._verified_mitc_elements):
+            # Audit the first local mode at every node, including mixed interfaces.
+            # Group by actual catalogue pair for the independent reconstruction.
+            first = np.array([int(row[0]) for row in terms])
+            for tau in np.unique(first).tolist():
+                for s in np.unique(first).tolist():
+                    selection = np.ix_(first == tau, first == s)
+                    definitions = {
+                        (i, j): self.nucleus.K_block_structure(
+                            tau=tau, s=s, test_component=i, trial_component=j
+                        ) for i in range(3) for j in range(3)
+                    }
+                    assembled = {
+                        key: np.array([[result[a, b][key] for b in selection[1].ravel()]
+                                       for a in selection[0].ravel()])
+                        for key in definitions
+                    }
+                    self._verify_mitc_pair_assembly(
+                        element, tau, s, definitions, assembled, selection=selection
+                    )
+            self._verified_mitc_elements.add(element.index)
+        return result
+
+    def _build_pair_batched(
+        self,
+        *,
+        element: LongitudinalElement1D,
+        tau: int,
+        s: int,
+    ) -> ElementCUFMatrix:
+        """
+        Batched quadrature for all 9 component blocks of one (tau,s) pair.
+        """
+
+        kinematic_template, definitions = self._term_template(tau, s)
         families_template, blocks_template = kinematic_template
         # Rebuild only pair-specific tau/s signatures; retain ordering.
         signatures_batch = tuple(
@@ -528,10 +592,10 @@ class CUFElementMatrixBuilder:
             element_index=element.index,
             blocks=tuple(blocks),
         )
-    def _verify_mitc_pair_assembly(self, element, tau, s, definitions, assembled):
+    def _verify_mitc_pair_assembly(self, element, tau, s, definitions, assembled, *, selection=None):
         """Independent Barlow reconstruction, compared against the cached J_batch path.
 
-        Exactly one ordered CUF pair per longitudinal element is audited, including
+        Each call audits a CUF pair on all or selected node pairs, including
         all 9 component blocks and all B/S constitutive couplings. This reference
         uses direct Lagrange interpolation, not the cached products or the
         longitudinal-basis interpolation routine used by the production path.
@@ -579,6 +643,8 @@ class CUFElementMatrixBuilder:
         total_diff2 = total_ref2 = 0.0
         largest = (0.0, None)
         for key in sorted(reference):
+            if selection is not None:
+                reference[key] = reference[key][selection]
             difference = assembled[key] - reference[key]
             maxabs = float(np.max(np.abs(difference)))
             total_diff2 += float(np.sum(difference ** 2))

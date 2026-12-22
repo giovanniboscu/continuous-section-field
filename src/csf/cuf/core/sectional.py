@@ -1222,6 +1222,14 @@ class SectionalCoefficientProvider:
             for tau, trial, dt, ds, m, n in self._fast_J_batch_plan
         )
 
+    def J_matrices(self, x, families):
+        """Return ordered full sectional products for indexed nodal blocks."""
+        keys = tuple((float(x), *f) for f in families)
+        missing = [k for k in keys if k not in self._J_matrix_family_cache]
+        if missing:
+            self._compute_J_matrix_families(x=x, family_keys=missing)
+        return tuple(self._J_matrix_family_cache[k] for k in keys)
+
     def J_pair_batch(self, *, x, tau, s, families, signatures=None):
         """Read ordered J families for one pair, preserving scalar fallback.
 

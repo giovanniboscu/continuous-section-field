@@ -486,7 +486,23 @@ class CompiledDisplacementField:
         if any(len(element.node_ids) != local_node_count for element in elements):
             raise ValueError("compiled displacement requires one longitudinal order")
 
-        if getattr(dof_layout, "is_uniform", True):
+        nodal_indices = getattr(dof_layout, "node_basis_indices", None)
+        if nodal_indices is not None:
+            # Lift local terms into the same catalogue used for assembly.
+            # Even equally sized nodal bases can have different index orders.
+            if not callable(getattr(basis, "compiled_transverse_representation", None)):
+                return None
+            element_coefficients = np.zeros(
+                (len(elements), local_node_count, dof_layout.basis_size, 3),
+                dtype=float,
+            )
+            for e, element in enumerate(elements):
+                for a, node in enumerate(element.node_ids):
+                    columns = np.asarray(nodal_indices[node], dtype=np.intp) - 1
+                    first = dof_layout.index(node=node, tau=1, component=0)
+                    values = solved_dofs[first:first + 3 * len(columns)]
+                    element_coefficients[e, a, columns, :] = values.reshape(-1, 3)
+        elif getattr(dof_layout, "is_uniform", True):
             element_coefficients = np.empty(
                 (
                     len(elements),
@@ -707,7 +723,7 @@ class CompiledDisplacementField:
                         "longitudinal_basis_order": int(elements[0].basis.order),
                         "longitudinal_basis_size": int(elements[0].basis.size),
                         "element_basis_sizes": [
-                            int(dof_layout.basis_size_at_node(element.node_ids[0]))
+                            max(dof_layout.basis_size_at_node(i) for i in element.node_ids)
                             for element in elements
                         ],
                     }
@@ -722,6 +738,10 @@ class CompiledDisplacementField:
                     nodal_domain_power_coefficients=solved_field_coefficients,
                     metadata=combined_metadata,
                 )
+
+        if nodal_indices is not None:
+            # No exact solved-field export was supplied for this catalogue.
+            return None
 
         # Legacy v1-v3 compilation remains unchanged for existing expansion
         # families that do not provide the generic solved-field export hook.

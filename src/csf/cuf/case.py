@@ -92,6 +92,7 @@ class SolverSettings:
     correctionMITC: bool = False
     verifyMITCAssembly: bool = False
     mitcDiagnostic: bool = False
+    assembly: str = "auto"
 
 
 @dataclass(frozen=True)
@@ -196,6 +197,9 @@ def load_case(path: str | Path) -> CaseDefinition:
         solver.get("equilibration", {}),
         "solver.equilibration",
     )
+    assembly = solver.get("assembly", "auto")
+    if assembly not in ("auto", "classic", "block"):
+        raise ValueError("solver.assembly must be auto, classic or block")
     correction_mitc = solver.get("correctionMITC", False)
     if not isinstance(correction_mitc, bool):
         raise TypeError("solver.correctionMITC must be a YAML boolean")
@@ -427,6 +431,7 @@ def load_case(path: str | Path) -> CaseDefinition:
             gauss_order=section_order,
         ),
         solver=SolverSettings(
+            assembly=assembly,
             equilibration=EquilibrationSettings(
                 iterations=equilibration_iterations,
             ),

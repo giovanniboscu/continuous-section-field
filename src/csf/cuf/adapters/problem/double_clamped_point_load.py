@@ -150,8 +150,6 @@ def _assemble_point_load(
             f"could not locate longitudinal element for point load x={x}"
         )
 
-    if tau > dof_layout.basis_size_at_node(selected.node_ids[0]):
-        return
 
     xi = (
         2.0 * x - float(selected.x_start) - float(selected.x_end)
@@ -162,9 +160,12 @@ def _assemble_point_load(
         coefficient = float(shape[a])
         if coefficient == 0.0:
             continue
+        terms = dof_layout.active_terms(global_node)
+        if tau not in terms:
+            continue
         dof = dof_layout.index(
             node=global_node,
-            tau=tau,
+            tau=terms.index(tau) + 1,
             component=component,
         )
         vector[dof] += coefficient * float(value)
