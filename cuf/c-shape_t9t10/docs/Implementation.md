@@ -195,35 +195,309 @@ Here $G=E/[2(1+\nu)]$ and $\lambda=E\nu/[(1+\nu)(1-2\nu)]$. The expression inclu
 
 With a variable section or material the more general $J(x)$ remains inside the longitudinal integration. For this benchmark the longitudinal basis functions are cubic, the transverse basis functions are independent of $x$, and the configured longitudinal Gauss order is 5. The ordinary shape products have degree at most six. MITC correction is disabled, so the assembly uses the ordinary Galerkin products of $N$ and $N'$ throughout.
 
+
+
+
+
+
+
+
+
+
+
 ## 6. Rectangular nodal blocks and global assembly
 
-Section 4.2 and Figure 6 of the paper describe rectangular blocks when two nodes have different numbers of unknowns. In CSF–CUF the complete element matrix is assembled using the actual nodal indices.
+Section 4.2 and Figure 6 of the original paper describe the
+construction of rectangular stiffness blocks when different
+longitudinal nodes possess different numbers of unknowns.
 
-`GlobalDOFLayout` in `solver/assembly.py` gives each node a consecutive range of $3M_a$ coefficients. Its `active_terms(node)` maps that range to the catalogue.
+CSF-CUF implements this concept directly, without requiring
+a uniform number of generalized displacement coefficients
+at every node.
 
-In `solver/element.py`, `CUFElementMatrixBuilder.nodal_blocks()` performs the following operations for each element.
+### 6.1 From nodal kinematics to element stiffness matrices
 
-1. Obtain the nucleus term families and component blocks through `_term_template()`.
-2. Construct the catalogue row/column selections for each pair of longitudinal nodes.
-3. At each longitudinal Gauss station obtain the full sectional product matrices with `J_matrices()`.
-4. Multiply the selected sectional products by the relevant longitudinal shape product and the physical Gauss weight.
-5. Accumulate the result in a block of size $3M_a\times3M_b$.
+Consider a longitudinal B4 finite element, with four nodes
+and cubic Lagrange shape functions.
 
-In the implementation the inner update has the form
+In a conventional CUF element, the same transverse expansion
+is assigned to every longitudinal node. Consequently, every
+node has the same number of generalized displacement
+coefficients.
+
+In a node-dependent CUF element, this restriction is removed.
+Each longitudinal node can possess its own transverse
+expansion.
+
+Let $M_a$ denote the number of scalar transverse functions
+associated with longitudinal node $a$.
+
+Since each transverse function contributes three displacement
+components, the number of unknowns associated with that node is
+
+$$
+n_a = 3M_a.
+$$
+
+The interaction between two longitudinal nodes $a$ and $b$
+therefore produces a stiffness block of dimensions
+
+$$
+K_{ab} \in \mathbb{R}^{3M_a \times 3M_b}.
+$$
+
+The complete B4 element stiffness matrix consists of sixteen
+such blocks:
+
+$$
+K^{(e)} =
+\begin{bmatrix}
+K_{11} & K_{12} & K_{13} & K_{14} \\
+K_{21} & K_{22} & K_{23} & K_{24} \\
+K_{31} & K_{32} & K_{33} & K_{34} \\
+K_{41} & K_{42} & K_{43} & K_{44}
+\end{bmatrix}.
+$$
+
+The number of rows of each block is determined by the
+kinematics of the test node, while the number of columns
+is determined by the kinematics of the trial node.
+
+When the two nodes have different transverse expansions,
+the corresponding stiffness block is generally rectangular.
+
+### 6.2 Reading the transition element diagram
+
+The following figure illustrates element 5 of the
+`Fig9_LE13_TE4` case.
+
+This is the first longitudinal transition element between
+the Taylor and Lagrange regions. It contains four nodes:
+one TE4 node followed by three LE9 nodes.
+
+![Block structure of the first TE4–LE9 transition element](images/transition_blocks.png)
+
+The figure represents the dimensions and organization of
+the element stiffness matrix, not the numerical values
+of its coefficients.
+
+The local nodal configuration is:
+
+| Local node | Transverse expansion | Scalar functions | Displacement DOFs |
+|---:|:---:|---:|---:|
+| 1 | TE4 | 15 | 45 |
+| 2 | LE9 | 75 | 225 |
+| 3 | LE9 | 75 | 225 |
+| 4 | LE9 | 75 | 225 |
+| **Total** | | **240** | **720** |
+
+For the fourth-order Taylor expansion, the number of
+transverse functions is
+
+$$
+M_{\mathrm{TE4}} = \frac{(4+1)(4+2)}{2} = 15.
+$$
+
+The LE9 discretization of the C-shaped cross-section
+provides 75 distinct scalar basis functions after
+accounting for shared sectional interpolation nodes.
+
+The element therefore possesses
+
+$$
+n_e = 45 + 225 + 225 + 225 = 720
+$$
+
+displacement unknowns, resulting in a stiffness matrix
+of size 720 × 720.
+
+The horizontal axis of the diagram identifies the trial
+nodes, associated with the unknown displacement
+coefficients.
+
+The vertical axis identifies the test nodes, associated
+with the virtual displacement coefficients in the
+variational formulation.
+
+Each coloured rectangle represents the interaction
+between one test node and one trial node.
+
+| Colour | Interaction | Block dimensions | Number of blocks |
+|---|---|---:|---:|
+| Orange | TE4–TE4 | 45 × 45 | 1 |
+| Yellow | TE4–LE9 | 45 × 225 | 3 |
+| Yellow | LE9–TE4 | 225 × 45 | 3 |
+| Green | LE9–LE9 | 225 × 225 | 9 |
+| **Total** | | | **16** |
+
+The different sizes of the coloured regions are
+proportional to their actual matrix dimensions.
+
+The rectangular yellow blocks are particularly important:
+they represent the coupling between two different
+transverse kinematic descriptions within the same
+longitudinal finite element.
+
+The Taylor and Lagrange regions are therefore not solved
+as independent structural models. They participate in
+the same variational problem and are coupled through
+the longitudinal shape functions.
+
+The diagonal blocks describe the contribution associated
+with each individual node, while the off-diagonal blocks
+describe the interaction between different nodes.
+
+Blocks having the same dimensions do not necessarily
+contain identical numerical coefficients.
+
+### 6.3 Comparison with uniform kinematics
+
+The computational significance of the transition element
+can be understood by comparing three possible B4 elements
+using the same longitudinal interpolation.
+
+| Element configuration | Element DOFs | Matrix dimensions | Potential matrix entries |
+|---|---:|---:|---:|
+| Four TE4 nodes | 180 | 180 × 180 | 32,400 |
+| One TE4 and three LE9 nodes | 720 | 720 × 720 | 518,400 |
+| Four LE9 nodes | 900 | 900 × 900 | 810,000 |
+
+The transition element contains 36% fewer potential
+matrix entries than a fully LE9 element.
+
+This reduction follows directly from the nodal kinematic
+assignment. It does not involve discarding stiffness
+terms, approximating matrix coefficients, or introducing
+a separate coupling formulation.
+
+The matrix dimensions reflect exactly the number of
+unknowns required by the selected transverse expansions.
+
+The percentage refers to the potential entries of the
+local matrix, not to the measured reduction in execution
+time or global sparse matrix storage.
+
+### 6.4 Implementation in CSF-CUF
+
+`GlobalDOFLayout` in `solver/assembly.py` assigns each
+longitudinal node a consecutive range of $3M_a$
+displacement coefficients.
+
+Its `active_terms(node)` method maps the active transverse
+functions of that node to the common basis catalogue.
+
+In `solver/element.py`, the method
+
+`CUFElementMatrixBuilder.nodal_blocks()`
+
+constructs the element stiffness matrix directly through
+its nodal blocks.
+
+For each element, the following operations are performed:
+
+1. Obtain the nucleus term families and displacement
+   component blocks through `_term_template()`.
+
+2. Determine the active transverse functions associated
+   with each longitudinal node.
+
+3. Construct the catalogue row and column selections
+   for every pair of longitudinal nodes.
+
+4. At each longitudinal Gauss station, evaluate the
+   sectional product matrices through `J_matrices()`.
+
+5. Select the sectional products required by the two nodes
+   and multiply them by the appropriate longitudinal
+   shape-function products and physical Gauss weight.
+
+6. Accumulate the resulting contributions into the
+   corresponding rectangular nodal stiffness block.
+
+The inner numerical update takes the form
 
 ```python
 result[a, b][c::3, d::3] += weights[a, b] * J[selection]
 ```
 
-The variables `c` and `d` identify displacement components. `selection` contains the catalogue rows and columns belonging to the two nodes. The longitudinal products and their physical integration scales are reused across the blocks. Mixed TE/LE products are included by the same mechanism as uniform TE/TE and LE/LE products.
+where:
 
-![Element 5 of LE13_TE4 showing the actual sizes of the rectangular node-pair blocks](images/transition_blocks.png)
+- `a` and `b` identify the test and trial nodes;
+- `c` and `d` identify the displacement components;
+- `J` contains the sectional integrals;
+- `selection` identifies the transverse functions active
+  at the two nodes;
+- `weights[a, b]` contains the relevant longitudinal
+  contribution and physical integration weight.
 
-For TE4/LE9 the pure TE diagonal block has size 45 × 45 and the pure LE diagonal block 225 × 225. A mixed block has size 45 × 225 or 225 × 45. Element 5 contains one TE4 and three LE9 nodes and its matrix is 720 × 720. The arrangement is a concrete instance of Figure 6 of the paper.
+The same computational mechanism handles TE–TE,
+TE–LE, LE–TE and LE–LE interactions.
 
-`CSFCUFGlobalAssembler.assemble()` adds the local blocks that refer to the same global node pair and constructs the sparse global stiffness matrix from their node offsets. In the inspected implementation indexed nodal bases dispatch directly to block assembly.
+No dedicated stiffness formulation is required for
+the transition element.
 
-The reduction in unknowns comes from selecting fewer transverse functions at the TE nodes. The block assembly improves execution by reusing sectional integrals and contracting arrays over nodal pairs. These are distinct mechanisms. Every required term in the variational formulation is retained by the block construction.
+### 6.5 Global assembly
+
+Once the element blocks have been computed,
+`CSFCUFGlobalAssembler.assemble()` uses the global nodal
+offsets to place each block in the global stiffness matrix.
+
+Contributions from adjacent elements referring to the
+same global node pair are accumulated.
+
+The resulting sparse global stiffness matrix consequently
+reflects the actual number of displacement unknowns
+associated with each longitudinal node.
+
+No artificial padding is required to make the Taylor
+and Lagrange nodes have equal dimensions.
+
+In the inspected implementation, indexed nodal bases
+dispatch directly to block assembly.
+
+### 6.6 Kinematic reduction and computational optimization
+
+Two distinct mechanisms must be distinguished:
+
+- **Kinematic reduction:** fewer transverse basis functions
+  are assigned to nodes where a less refined description
+  is sufficient, reducing the number of unknowns.
+
+- **Block assembly optimization:** sectional integrals,
+  longitudinal products and array operations are reused
+  efficiently when constructing the stiffness matrix.
+
+The first mechanism changes the approximation space.
+The second changes how the corresponding algebraic
+system is assembled, without changing its mathematical
+formulation.
+
+Every required contribution of the selected variational
+formulation is retained.
+
+The transition element diagram therefore illustrates both
+the mathematical flexibility of node-dependent CUF
+kinematics and the computational organization adopted
+by CSF-CUF to implement it.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 ## 7. Loading, end conditions and algebraic solution
 
