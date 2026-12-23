@@ -1,4 +1,3 @@
-# DRAFT 
 
 ## Numerical reproducibility
 
