@@ -464,7 +464,7 @@ Use the six-decimal `FEM3D` row, not the shortened `Three decimals` row, as inpu
 
 ### 2.8 Generate the Markdown comparison tables
 
-After solving, use [`../tools/comparisons_tables.py`](../tools/comparisons_tables.py) to assemble the reported displacement extrema into tables suitable for GitHub. This section describes version **`1.2-directory-english`**, corresponding to the supplied comparison script. Store it under the repository name `tools/comparisons_tables.py`. It requires **Python 3.9 or later** and no third-party packages.
+After solving, use [`../tools/comparisons_tables.py`](../tools/comparisons_tables.py) to assemble the reported displacement extrema into tables suitable for GitHub. Store it under the repository name `tools/comparisons_tables.py`. It requires **Python 3.9 or later** and no third-party packages.
 
 From `I-Shape_benchmarks/`, check the version and available options:
 
