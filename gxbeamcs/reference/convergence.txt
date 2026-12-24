@@ -3,12 +3,12 @@
 500.0 (185, 144)
 750.0 (185, 144)
 1000.0 (185, 144)
-Solved /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n4/0: EA=4.158600000000005e8, GJ=3.556517337006116e10, EI_u=1.0862162740631611e12, EI_v=9.543289019626189e10
+Solved ...../csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n4/0: EA=4.158600000000005e8, GJ=3.556517337006116e10, EI_u=1.0862162740631611e12, EI_v=9.543289019626189e10
 Solved /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n4/250: EA=3.7001000000000054e8, GJ=3.1643373041844757e10, EI_u=7.358155239631826e11, EI_v=9.300797706714684e10
 Solved /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n4/500: EA=3.2915999999999994e8, GJ=2.8103613650430157e10, EI_u=4.6761324268820465e11, EI_v=9.085370885634285e10
-Solved /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n4/750: EA=2.933099999999999e8, GJ=2.4952988874101433e10, EI_u=2.6992966769458823e11, EI_v=8.896748374215164e10
-Solved /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n4/1000: EA=2.6246000000000015e8, GJ=2.2282876737694958e10, EI_u=1.3308669577260686e11, EI_v=8.73470086265711e10
-Section properties: /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n4/summary.csv
+Solved ....../csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n4/750: EA=2.933099999999999e8, GJ=2.4952988874101433e10, EI_u=2.6992966769458823e11, EI_v=8.896748374215164e10
+Solved ....../csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n4/1000: EA=2.6246000000000015e8, GJ=2.2282876737694958e10, EI_u=1.3308669577260686e11, EI_v=8.73470086265711e10
+Section properties: ......./csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n4/summary.csv
 0 mm: mesh A, EA, EI_u, EI_v agree with analytical reference.
   EA   : GXBeamCS=4.158600000e+08  reference=4.158600000e+08  error=+0.000000%
   EI_u : GXBeamCS=1.086216274e+12  reference=1.085956250e+12  error=+0.023944%
@@ -34,12 +34,12 @@ Section properties: /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs
 500.0 (657, 576)
 750.0 (657, 576)
 1000.0 (657, 576)
-Solved /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n8/0: EA=4.1586000000000125e8, GJ=3.504397608492015e10, EI_u=1.086021323420571e12, EI_v=9.527725925571709e10
-Solved /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n8/250: EA=3.7000999999999887e8, GJ=3.1162095844434036e10, EI_u=7.356737502999917e11, EI_v=9.288001662207932e10
-Solved /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n8/500: EA=3.2915999999999994e8, GJ=2.7662192282669025e10, EI_u=4.675023078469732e11, EI_v=9.074576965682509e10
-Solved /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n8/750: EA=2.933100000000012e8, GJ=2.4548965347919506e10, EI_u=2.698345458575272e11, EI_v=8.887383046581631e10
-Solved /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n8/1000: EA=2.6246000000000027e8, GJ=2.1901434407164345e10, EI_u=1.3299843284055013e11, EI_v=8.726361997284203e10
-Section properties: /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n8/summary.csv
+Solved ....../csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n8/0: EA=4.1586000000000125e8, GJ=3.504397608492015e10, EI_u=1.086021323420571e12, EI_v=9.527725925571709e10
+Solved ...../csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n8/250: EA=3.7000999999999887e8, GJ=3.1162095844434036e10, EI_u=7.356737502999917e11, EI_v=9.288001662207932e10
+Solved ......../csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n8/500: EA=3.2915999999999994e8, GJ=2.7662192282669025e10, EI_u=4.675023078469732e11, EI_v=9.074576965682509e10
+Solved ......./csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n8/750: EA=2.933100000000012e8, GJ=2.4548965347919506e10, EI_u=2.698345458575272e11, EI_v=8.887383046581631e10
+Solved ......../csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n8/1000: EA=2.6246000000000027e8, GJ=2.1901434407164345e10, EI_u=1.3299843284055013e11, EI_v=8.726361997284203e10
+Section properties: ......./csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n8/summary.csv
 0 mm: mesh A, EA, EI_u, EI_v agree with analytical reference.
   EA   : GXBeamCS=4.158600000e+08  reference=4.158600000e+08  error=+0.000000%
   EI_u : GXBeamCS=1.086021323e+12  reference=1.085956250e+12  error=+0.005992%
@@ -65,12 +65,12 @@ Section properties: /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs
 500.0 (2465, 2304)
 750.0 (2465, 2304)
 1000.0 (2465, 2304)
-Solved /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n16/0: EA=4.158600000000007e8, GJ=3.485139597650522e10, EI_u=1.0859725239946748e12, EI_v=9.523834127080853e10
-Solved /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n16/250: EA=3.70009999999997e8, GJ=3.0988614922646767e10, EI_u=7.356382546971326e11, EI_v=9.28480150074326e10
-Solved /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n16/500: EA=3.291599999999957e8, GJ=2.7506908455856983e10, EI_u=4.6747451917225116e11, EI_v=9.07187516553747e10
-Solved /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n16/750: EA=2.933099999999982e8, GJ=2.441002298018952e10, EI_u=2.698107040965149e11, EI_v=8.885037675061038e10
-Solved /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n16/1000: EA=2.6245999999999738e8, GJ=2.177275774645313e10, EI_u=1.3297630116313156e11, EI_v=8.724274514733156e10
-Section properties: /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n16/summary.csv
+Solved ....../csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n16/0: EA=4.158600000000007e8, GJ=3.485139597650522e10, EI_u=1.0859725239946748e12, EI_v=9.523834127080853e10
+Solved ......./csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n16/250: EA=3.70009999999997e8, GJ=3.0988614922646767e10, EI_u=7.356382546971326e11, EI_v=9.28480150074326e10
+Solved ......./csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n16/500: EA=3.291599999999957e8, GJ=2.7506908455856983e10, EI_u=4.6747451917225116e11, EI_v=9.07187516553747e10
+Solved ......../csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n16/750: EA=2.933099999999982e8, GJ=2.441002298018952e10, EI_u=2.698107040965149e11, EI_v=8.885037675061038e10
+Solved ......../csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n16/1000: EA=2.6245999999999738e8, GJ=2.177275774645313e10, EI_u=1.3297630116313156e11, EI_v=8.724274514733156e10
+Section properties: ......./csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/n16/summary.csv
 0 mm: mesh A, EA, EI_u, EI_v agree with analytical reference.
   EA   : GXBeamCS=4.158600000e+08  reference=4.158600000e+08  error=+0.000000%
   EI_u : GXBeamCS=1.085972524e+12  reference=1.085956250e+12  error=+0.001499%
