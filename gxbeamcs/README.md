@@ -1,4 +1,4 @@
-# CSF–GXBeamCS Integration
+# CSF GXBeamCS Integration
 
 A standalone demonstration of the interoperability between
 Continuous Section Field (CSF) and GXBeamCS.
