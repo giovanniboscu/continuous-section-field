@@ -1,0 +1,57 @@
+SP maximum element area: 0.5 mm²
+
+Station 0 mm
+  EA   : GXBeamCS=4.158600000e+08  SP=4.158600000e+08  delta=+0.000000%
+  GA_u : GXBeamCS=9.197831694e+07  SP=9.182849076e+07  delta=+0.163159%
+  GA_v : GXBeamCS=9.160553822e+07  SP=9.152680167e+07  delta=+0.086026%
+  GJ   : GXBeamCS=3.485139598e+10  SP=3.474860587e+10  delta=+0.295811%
+  EI_u : GXBeamCS=1.085972524e+12  SP=1.085956250e+12  delta=+0.001499%
+  EI_v : GXBeamCS=9.523834127e+10  SP=9.522536750e+10  delta=+0.013624%
+  Shear conversion: G/E=0.384615385, nu=0.3
+
+Station 250 mm
+  EA   : GXBeamCS=3.700100000e+08  SP=3.700100000e+08  delta=-0.000000%
+  GA_u : GXBeamCS=8.984814437e+07  SP=8.972557914e+07  delta=+0.136600%
+  GA_v : GXBeamCS=7.442085034e+07  SP=7.434987971e+07  delta=+0.095455%
+  GJ   : GXBeamCS=3.098861492e+10  SP=3.090095244e+10  delta=+0.283689%
+  EI_u : GXBeamCS=7.356382547e+11  SP=7.356264167e+11  delta=+0.001609%
+  EI_v : GXBeamCS=9.284801501e+10  SP=9.283734667e+10  delta=+0.011491%
+  Shear conversion: G/E=0.384615385, nu=0.3
+
+Station 500 mm
+  EA   : GXBeamCS=3.291600000e+08  SP=3.291600000e+08  delta=-0.000000%
+  GA_u : GXBeamCS=8.756703285e+07  SP=8.746174953e+07  delta=+0.120376%
+  GA_v : GXBeamCS=5.916846956e+07  SP=5.910153865e+07  delta=+0.113247%
+  GJ   : GXBeamCS=2.750690846e+10  SP=2.743048372e+10  delta=+0.278612%
+  EI_u : GXBeamCS=4.674745192e+11  SP=4.674652500e+11  delta=+0.001983%
+  EI_v : GXBeamCS=9.071875166e+10  SP=9.070974250e+10  delta=+0.009932%
+  Shear conversion: G/E=0.384615385, nu=0.3
+
+Station 750 mm
+  EA   : GXBeamCS=2.933100000e+08  SP=2.933100000e+08  delta=-0.000000%
+  GA_u : GXBeamCS=8.518367035e+07  SP=8.509266455e+07  delta=+0.106949%
+  GA_v : GXBeamCS=4.617196430e+07  SP=4.610620536e+07  delta=+0.142625%
+  GJ   : GXBeamCS=2.441002298e+10  SP=2.434407486e+10  delta=+0.270900%
+  EI_u : GXBeamCS=2.698107041e+11  SP=2.698027500e+11  delta=+0.002948%
+  EI_v : GXBeamCS=8.885037675e+10  SP=8.884255500e+10  delta=+0.008804%
+  Shear conversion: G/E=0.384615385, nu=0.3
+
+Station 1000 mm
+  EA   : GXBeamCS=2.624600000e+08  SP=2.624600000e+08  delta=-0.000000%
+  GA_u : GXBeamCS=8.236330587e+07  SP=8.228808854e+07  delta=+0.091407%
+  GA_v : GXBeamCS=3.648010300e+07  SP=3.640461050e+07  delta=+0.207371%
+  GJ   : GXBeamCS=2.177275775e+10  SP=2.171399240e+10  delta=+0.270634%
+  EI_u : GXBeamCS=1.329763012e+11  SP=1.329689167e+11  delta=+0.005554%
+  EI_v : GXBeamCS=8.724274515e+10  SP=8.723578417e+10  delta=+0.007980%
+  Shear conversion: G/E=0.384615385, nu=0.3
+
+Maximum absolute relative difference across stations:
+  EA   : 0.000000%
+  GA_u : 0.163159%
+  GA_v : 0.207371%
+  GJ   : 0.295811%
+  EI_u : 0.005554%
+  EI_v : 0.013624%
+
+Comparison saved to /home/giovanni/csf-gxbeamcs-repro/csf-gxbeamcs-demo/gxbeamcs/tempGXBeamCS/csf-gxbeamcs-demo/gxbeamcs/output/sp_comparison.csv
+GA comparison assumes the symmetric isotropic benchmark and uniform G/E.
