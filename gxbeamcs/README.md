@@ -118,6 +118,23 @@ for n in 4 8 16; do
 done
 ```
 
+#### Expected output
+
+The convergence study performs 15 sectional analyses: five longitudinal stations for each of the three mesh resolutions.
+
+The expected results are:
+
+- All 15 sectional analyses complete successfully.
+- Mesh area, axial stiffness and bending stiffnesses agree with the analytical references within the implemented tolerances.
+- The bending stiffness errors decrease with mesh refinement.
+- Three numerical summary files are generated:
+  - `output/n4/summary.csv`
+  - `output/n8/summary.csv`
+  - `output/n16/summary.csv`
+
+The complete reference execution log is available in [reference/convergence.txt](reference/convergence.txt).
+
+
 The reference calculations were performed with Julia 1.13.5.
 
 ### 7. Independent sectionproperties comparison (optional)
