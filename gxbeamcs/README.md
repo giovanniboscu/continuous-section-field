@@ -118,3 +118,31 @@ refinement, not against independent analytical references.
 
 Mass properties are excluded because the CSF model does not
 specify material density.
+
+
+
+## Model reuse and modification
+
+The example uses the same CSF model already employed in the
+CUF and OpenSees 3D FEM cantilever benchmarks:
+
+[Original CSF model](https://github.com/giovanniboscu/continuous-section-field/blob/integration/gxbeamcs/cuf/I-Shape_cantilever/models/i_shaped_taper80_l9_web3.yaml)
+
+An unchanged copy is provided locally as [model.yaml](model.yaml)
+for standalone reproducibility.
+
+Geometry and material distributions can be modified directly
+in the YAML model, without changing either solver or the
+integration code, provided the model remains within the
+supported geometrical and constitutive assumptions.
+
+The bridge does not implement any longitudinal geometry or
+material interpolation. It simply queries CSF at the requested
+stations and transfers the evaluated sectional data to GXBeamCS.
+
+This illustrates the advantage of operating at the physical
+modelling level rather than at the solver level.
+
+>The analytical checks and stored numerical references are
+>specific to the original benchmark and must be updated if
+>the physical model is modified.
