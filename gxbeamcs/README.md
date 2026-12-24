@@ -72,6 +72,18 @@ source venv/bin/activate
 python -m pip install csfpy==0.3.0
 ```
 
+#### Visualize the CSF model (optional)
+
+To inspect the member geometry directly using CSF, run the following
+command with `action.yaml` in the same directory as `model.yaml`:
+
+```bash
+csf-actions model.yaml action.yaml
+```
+
+This visualization is independent of GXBeamCS and can be used to
+inspect changes to the physical model before running the sectional analysis.
+
 ### 3. Install Julia (if not already installed)
 
 ```bash
@@ -134,9 +146,9 @@ against the finer mesh in each pair:
 
 Reference numerical results:
 
-- [n4 - 144 Q4 elements](reference/n4/summary.csv)
-- [n8 - 576 Q4 elements](reference/n8/summary.csv)
-- [n16 - 2304 Q4 elements](reference/n16/summary.csv)
+- [n4 — 144 Q4 elements](reference/n4/summary.csv)
+- [n8 — 576 Q4 elements](reference/n8/summary.csv)
+- [n16 — 2304 Q4 elements](reference/n16/summary.csv)
 
 ## Scope
 
