@@ -146,9 +146,9 @@ against the finer mesh in each pair:
 
 Reference numerical results:
 
-- [n4 — 144 Q4 elements](reference/n4/summary.csv)
-- [n8 — 576 Q4 elements](reference/n8/summary.csv)
-- [n16 — 2304 Q4 elements](reference/n16/summary.csv)
+- [n4 - 144 Q4 elements](reference/n4/summary.csv)
+- [n8 - 576 Q4 elements](reference/n8/summary.csv)
+- [n16 - 2304 Q4 elements](reference/n16/summary.csv)
 
 ## Scope
 
