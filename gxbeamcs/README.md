@@ -1,3 +1,4 @@
+
 # CSF GXBeamCS Integration
 
 A standalone demonstration of the interoperability between
@@ -21,33 +22,59 @@ No CSF–CUF dependency is involved.
 
 ## Reproducibility
 
-From the repository root, with CSF installed in the active
-Python environment:
+### 1. Sparse checkout
 
 ```bash
-cd gxbeamcs
+git clone --branch integration/gxbeamcs --single-branch     --filter=blob:none --sparse     https://github.com/giovanniboscu/continuous-section-field.git csf-gxbeamcs-demo
 
+cd csf-gxbeamcs-demo
+git sparse-checkout set gxbeamcs
+cd gxbeamcs
+```
+
+### 2. Install CSF from PyPI
+
+```bash
+python -m venv venv
+source venv/bin/activate
+python -m pip install csfpy==0.3.0
+```
+
+### 3. Install Julia (if not already installed)
+
+```bash
+curl -fsSL https://install.julialang.org | sh
+export PATH="$HOME/.juliaup/bin:$PATH"
+julia --version
+```
+
+### 4. Install GXBeamCS
+
+```bash
 git clone https://github.com/byuflowlab/GXBeamCS.git
 git -C GXBeamCS checkout --detach 2b8ce0f39e827f5e2169588d28500136048fd6af
 
 GXBEAMCS="$(realpath GXBeamCS)"
 
 julia --project="$GXBEAMCS" -e 'using Pkg; Pkg.instantiate(); using GXBeamCS'
+```
 
+### 5. Run unit tests
+
+```bash
 python -m unittest -v test_bridge
+```
 
+### 6. Run convergence study
+
+```bash
 for n in 4 8 16; do
-    python run.py --n "$n" \
-        --stations 0 250 500 750 1000 \
-        --output "output/n${n}" \
-        --gxbeamcs "$GXBEAMCS"
-
-    python check.py --output "output/n${n}" \
-        --stations 0 250 500 750 1000
+    python run.py --n "$n" --stations 0 250 500 750 1000 --output "output/n${n}" --gxbeamcs "$GXBEAMCS"
+    python check.py --output "output/n${n}" --stations 0 250 500 750 1000
 done
 ```
 
-Tested with Julia 1.13.5.
+The reference calculations were performed with Julia 1.13.5.
 
 ## Results
 
