@@ -120,6 +120,22 @@ done
 
 The reference calculations were performed with Julia 1.13.5.
 
+### 7. Independent sectionproperties comparison (optional)
+
+The existing CSF–sectionproperties integration is used to evaluate the
+same five cross-sections directly from the same YAML model.
+
+```bash
+python -m pip install "csfpy[sp]==0.3.0"
+python compare_sp.py --mesh 0.5
+```
+
+[compare_sp.py](compare_sp.py) compares against the stored GXBeamCS n16
+results by default and writes `output/sp_comparison.csv`. The mesh
+parameter is the maximum area of an element in the sectionproperties
+mesh, in mm². To compare against freshly reproduced GXBeamCS results,
+use `--gx-summary output/n16/summary.csv`.
+
 ## Results
 
 All 15 sectional analyses completed successfully.
@@ -150,6 +166,75 @@ Reference numerical results:
 - [n8 - 576 Q4 elements](reference/n8/summary.csv)
 - [n16 - 2304 Q4 elements](reference/n16/summary.csv)
 
+## Independent numerical comparison with sectionproperties
+
+Both GXBeamCS and sectionproperties are driven by the same CSF physical
+model. They use independent sectional finite-element formulations and
+different meshes. No additional geometry or material law is implemented
+for the comparison.
+
+### Torsional stiffness: the G-carrier approach
+
+For sections with assigned materials, the native sectionproperties
+torsional result `get_ej()` is weighted by the local Young's modulus
+(E-carrier), rather than by the local shear modulus required for GJ.
+A scalar correction based on effective moduli need not reproduce the
+local shear-modulus distribution when G/E differs between regions.
+
+CSF addresses this limitation using its existing
+`analyse_torsion_carrier()` API: the torsion analysis is repeated with
+each region's evaluated shear modulus G as the elastic carrier passed
+to sectionproperties. The resulting weighted torsional quantity is
+interpreted directly as GJ. The CSF geometry and material model remain
+unchanged.
+
+The approach and its independent finite-element verification with
+scikit-fem are documented in the
+[G-carrier torsional stiffness verification note](https://github.com/giovanniboscu/continuous-section-field/blob/main/docs/sectionproperties/validation_local_g_carrier_torsional_stiffness.md).
+
+In this particular isotropic benchmark, the Poisson ratio is uniform
+(0.3), so G/E = 1/2.6 in every domain. A uniform scalar conversion of
+the E-weighted torsional result would therefore also be valid. The
+dedicated G-carrier API is retained to use the CSF shear field directly.
+
+For the shear stiffnesses, the script converts the E-weighted shear
+areas reported by sectionproperties using the same uniform G/E ratio:
+
+```text
+GA_u = EAs_u * (G/E)
+GA_v = EAs_v * (G/E)
+```
+
+The script verifies the local isotropic carriers, their uniform G/E
+ratio at each station, and consistency with the effective Poisson ratio
+reported by sectionproperties. This shear-area conversion is not
+presented as a general procedure for arbitrary anisotropic or
+nonuniform-Poisson materials.
+
+### Comparison results
+
+GXBeamCS uses 2304 Q4 elements per section (n16), while
+sectionproperties uses a maximum element area of 0.5 mm².
+
+Maximum absolute relative difference across the five longitudinal
+stations, using sectionproperties as the comparison denominator:
+
+| Stiffness | Maximum relative difference |
+|---|---:|
+| EA | ~0% |
+| GA_u | 0.163159% |
+| GA_v | 0.207371% |
+| GJ | 0.295811% |
+| EI_u | 0.005554% |
+| EI_v | 0.013624% |
+
+All 30 stiffness comparisons (six stiffnesses at five stations) agree
+within 0.3%. These values quantify agreement between two independent
+numerical analyses of the same CSF model; they are not absolute error
+bounds.
+
+Full numerical comparison: [reference/sp/summary.csv](reference/sp/summary.csv).
+
 ## Scope
 
 This demonstration targets elastic cross-sectional analysis.
@@ -160,8 +245,9 @@ Coordinates are expressed in mm and elastic moduli in MPa.
 Matrices follow the native GXBeam ordering and retain the
 CSF section origin.
 
-Shear and torsional stiffnesses are assessed through mesh
-refinement, not against independent analytical references.
+Shear and torsional stiffnesses are assessed through mesh refinement
+and an independent numerical comparison with sectionproperties.
+No independent analytical references are claimed for these quantities.
 
 Mass properties are excluded because the CSF model does not
 specify material density.
