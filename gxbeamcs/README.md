@@ -1,5 +1,4 @@
-
-# CSF GXBeamCS Integration
+# CSF–GXBeamCS Integration
 
 A standalone demonstration of the interoperability between
 Continuous Section Field (CSF) and GXBeamCS.
@@ -13,6 +12,12 @@ No CSF–CUF dependency is involved.
 
 ## Benchmark
 
+- [CSF model used in this demonstration](model.yaml)
+- [Original CSF model used by CUF and OpenSees 3D FEM](https://github.com/giovanniboscu/continuous-section-field/blob/integration/gxbeamcs/cuf/I-Shape_cantilever/models/i_shaped_taper80_l9_web3.yaml)
+
+The two files contain the same physical description. An unchanged local
+copy is provided for standalone reproducibility.
+
 - Beam length: 1000 mm
 - I-shaped cross section with nine polygonal domains
 - Section height: 150 to 70 mm
@@ -20,12 +25,39 @@ No CSF–CUF dependency is involved.
 - Flange Young's modulus: 71700 MPa
 - Poisson's ratio: 0.3
 
+## Model reuse and modification
+
+The physical model was not developed specifically for GXBeamCS.
+It is the same CSF model already employed in the CUF and OpenSees
+3D FEM cantilever benchmarks.
+
+Geometry and material distributions can be modified directly in
+[model.yaml](model.yaml), without changing either solver or the
+integration code, provided the model remains within the supported
+geometrical and constitutive assumptions and longitudinal extent
+of this demonstration.
+
+The bridge does not implement any longitudinal geometry or material
+interpolation. It queries CSF at the requested stations, generates
+a conforming Q4 mesh, and transfers the evaluated geometry and elastic
+material data to GXBeamCS.
+
+This illustrates the advantage of operating at the physical modelling
+level rather than at the solver level: a common computational description
+can be reused by different numerical formulations.
+
+> The analytical checks and stored numerical references are specific to
+> the original benchmark and must be updated if the physical model is
+> modified.
+
 ## Reproducibility
 
 ### 1. Sparse checkout
 
 ```bash
-git clone --branch integration/gxbeamcs --single-branch     --filter=blob:none --sparse     https://github.com/giovanniboscu/continuous-section-field.git csf-gxbeamcs-demo
+git clone --branch integration/gxbeamcs --single-branch \
+    --filter=blob:none --sparse \
+    https://github.com/giovanniboscu/continuous-section-field.git csf-gxbeamcs-demo
 
 cd csf-gxbeamcs-demo
 git sparse-checkout set gxbeamcs
@@ -100,14 +132,17 @@ against the finer mesh in each pair:
 | EI_u | 0.0664% | 0.0166% |
 | EI_v | 0.1633% | 0.0409% |
 
-Reference numerical results are provided in reference/n4,
-reference/n8 and reference/n16.
+Reference numerical results:
+
+- [n4 - 144 Q4 elements](reference/n4/summary.csv)
+- [n8 - 576 Q4 elements](reference/n8/summary.csv)
+- [n16 - 2304 Q4 elements](reference/n16/summary.csv)
 
 ## Scope
 
 This demonstration targets elastic cross-sectional analysis.
-The Q4 mesher is restricted to the rectangular domains of
-the supplied benchmark.
+The Q4 mesher is restricted to the conforming rectangular domains
+of the supplied benchmark with isotropic elastic materials.
 
 Coordinates are expressed in mm and elastic moduli in MPa.
 Matrices follow the native GXBeam ordering and retain the
@@ -118,31 +153,3 @@ refinement, not against independent analytical references.
 
 Mass properties are excluded because the CSF model does not
 specify material density.
-
-
-
-## Model reuse and modification
-
-The example uses the same CSF model already employed in the
-CUF and OpenSees 3D FEM cantilever benchmarks:
-
-[Original CSF model](https://github.com/giovanniboscu/continuous-section-field/blob/integration/gxbeamcs/cuf/I-Shape_cantilever/models/i_shaped_taper80_l9_web3.yaml)
-
-An unchanged copy is provided locally as [model.yaml](model.yaml)
-for standalone reproducibility.
-
-Geometry and material distributions can be modified directly
-in the YAML model, without changing either solver or the
-integration code, provided the model remains within the
-supported geometrical and constitutive assumptions.
-
-The bridge does not implement any longitudinal geometry or
-material interpolation. It simply queries CSF at the requested
-stations and transfers the evaluated sectional data to GXBeamCS.
-
-This illustrates the advantage of operating at the physical
-modelling level rather than at the solver level.
-
->The analytical checks and stored numerical references are
->specific to the original benchmark and must be updated if
->the physical model is modified.
