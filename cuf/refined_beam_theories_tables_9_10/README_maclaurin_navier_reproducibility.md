@@ -175,6 +175,40 @@ The following commands work in **macOS zsh and bash**. They **skip a case only w
 )
 ```
 
+
+
+
+```
+
+csf-cuf cases/table9navier/maclaurin_table9_N01_navier_nodal.yaml
+csf-cuf cases/table9navier/maclaurin_table9_N02_navier_nodal.yaml
+csf-cuf cases/table9navier/maclaurin_table9_N03_navier_nodal.yaml
+csf-cuf cases/table9navier/maclaurin_table9_N04_navier_nodal.yaml
+csf-cuf cases/table9navier/maclaurin_table9_N05_navier_nodal.yaml
+csf-cuf cases/table9navier/maclaurin_table9_N06_navier_nodal.yaml
+csf-cuf cases/table9navier/maclaurin_table9_N07_navier_nodal.yaml
+csf-cuf cases/table9navier/maclaurin_table9_N08_navier_nodal.yaml
+csf-cuf cases/table9navier/maclaurin_table9_N09_navier_nodal.yaml
+csf-cuf cases/table9navier/maclaurin_table9_N10_navier_nodal.yaml
+csf-cuf cases/table9navier/maclaurin_table9_N18_navier_nodal.yaml
+csf-cuf cases/table10navier/maclaurin_table10_N01_navier_nodal.yaml
+csf-cuf cases/table10navier/maclaurin_table10_N02_navier_nodal.yaml
+csf-cuf cases/table10navier/maclaurin_table10_N03_navier_nodal.yaml
+csf-cuf cases/table10navier/maclaurin_table10_N04_navier_nodal.yaml
+csf-cuf cases/table10navier/maclaurin_table10_N05_navier_nodal.yaml
+csf-cuf cases/table10navier/maclaurin_table10_N06_navier_nodal.yaml
+csf-cuf cases/table10navier/maclaurin_table10_N07_navier_nodal.yaml
+csf-cuf cases/table10navier/maclaurin_table10_N08_navier_nodal.yaml
+csf-cuf cases/table10navier/maclaurin_table10_N09_navier_nodal.yaml
+csf-cuf cases/table10navier/maclaurin_table10_N10_navier_nodal.yaml
+csf-cuf cases/table10navier/maclaurin_table10_N19_navier_nodal.yaml
+csf-cuf cases/table10navier/maclaurin_table10_N20_navier_nodal.yaml
+csf-cuf cases/table10navier/maclaurin_table10_N21_navier_nodal.yaml
+
+```
+
+
+
 The individual case outputs remain in their normal directories; **no additional FEM3D solve** is involved. If a previously saved report has a different equilibration configuration or is stale, inspect the case and rerun that case explicitly rather than assuming a non-empty TXT guarantees numerical freshness.
 
 The generic `run_tables_9_10.py` runner is **not the command used here**: depending on its implementation, it may discover a different Maclaurin case family or execute the intermediate orders that are not printed in the original article. The explicit two loops above select exactly the Navier-nodal cases required for this comparison.
