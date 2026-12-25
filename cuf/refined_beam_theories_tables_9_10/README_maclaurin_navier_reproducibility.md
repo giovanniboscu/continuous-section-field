@@ -176,7 +176,7 @@ The following commands work in **macOS zsh and bash**. They **skip a case only w
 ```
 
 
-
+Here are the expanded standalone commands:
 
 ```
 
