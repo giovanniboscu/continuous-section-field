@@ -151,7 +151,7 @@ Carrera–Giunta Table 9 N18 reports approximately 0.197%, 1.999%, 0.034% absolu
 |---|---:|---:|---:|
 | Bending Navier N18 | 50.162 | 323.582 | 1.580 |
 | Bending Navier N20 | 53.182 | 339.965 | 1.795 |
-| Bending E2 (3 eq) | not recorded | — | — |
+| Bending E2 (3 eq) | not recorded | - | - |
 | Bending E3 (3 eq) | 103.531 | 794.346 | 13.293 |
 | Torsion E2 (1 eq) | 78.521 | 475.830 | 10.428 |
 | Torsion E3 (1 eq) | 104.585 | 644.754 | 11.839 |
