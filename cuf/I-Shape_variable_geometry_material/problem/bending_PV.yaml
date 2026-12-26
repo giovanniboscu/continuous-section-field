@@ -1,0 +1,9 @@
+model:
+  csf_yaml: ../models/double_t_PV.yaml
+ 
+problem:
+  type: surface_halfwave_transverse_supported
+  surfaces:
+    - polygon_name: bottom_flange
+      edge_start_point_id: 0
+  amplitude: -1.0

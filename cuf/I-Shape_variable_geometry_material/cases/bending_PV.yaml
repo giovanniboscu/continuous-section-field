@@ -1,0 +1,33 @@
+# Carrera-Giunta Tables 9/10: nodal trigonometric FE longitudinal basis.
+# Generated from the matching Lagrange case; physical load and constraint adapters unchanged.
+# Note: navier_nodal is a nodal FE basis, NOT the paper's global one-mode Navier ansatz.
+case:
+  name: bending_PV
+
+problem:
+  yaml: ../problem/bending_PV.yaml
+  adapter: csf.cuf.adapters.problem.surface_halfwave_transverse_supported
+
+cuf:
+  basis: scaled_maclaurin
+  order: 18
+
+longitudinal:
+  method: finite_element
+  elements: 1
+  basis: navier_nodal
+  order: 2
+  gauss_order: 30
+  material_polynomial_degree: 3
+
+section_integration:
+  method: fixed_gauss_polygon
+  gauss_order: 6
+
+solver:
+  equilibration:
+    iterations: [1,2,3]
+
+output:
+  adapter: csf.cuf.adapters.output.displacement_post
+  directory: ../output/PV/bending

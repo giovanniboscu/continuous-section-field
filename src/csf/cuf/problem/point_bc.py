@@ -5,7 +5,11 @@ constraints on generalized CSF-CUF end DOFs.
 
 For one constrained physical displacement component at an end point (y,z),
 
-    u_i(end,y,z) = sum_tau F_tau(y,z) q_{tau,i}^{end} = prescribed_value.
+    u_i(end,y,z) = sum_l F_{alpha_l}(end,y,z) q_{l,i}^{end}
+                 = prescribed_value.
+
+Here alpha_l is the catalogue index of the l-th active transverse function
+at the boundary node. For uniform bases alpha_l = l.
 
 Therefore each physical pointwise boundary condition becomes one linear row
 
@@ -156,11 +160,13 @@ class PointwiseBoundaryConstraintMapper:
                     "constraint prescribed value must be finite"
                 )
 
-            active_basis_size = self.dof_layout.basis_size_at_node(node)
-            for tau in range(1, active_basis_size + 1):
+            # Evaluate the catalogue term, but scatter into its local DOF.
+            for tau_local, alpha in enumerate(
+                self.dof_layout.active_terms(node), start=1
+            ):
                 coefficient = float(
                     self.basis.value(
-                        tau,
+                        alpha,
                         float(constraint.y),
                         float(constraint.z),
                         x=evaluation_x,
@@ -169,7 +175,7 @@ class PointwiseBoundaryConstraintMapper:
 
                 dof = self.dof_layout.index(
                     node=node,
-                    tau=tau,
+                    tau=tau_local,
                     component=component,
                 )
 

@@ -1,0 +1,38 @@
+{
+  "case_name": "torsion_PV",
+  "changed_or_unreadable_inputs_at_checkpoint": [],
+  "checkpoint": {
+    "name": "torsion_PV_eq2.cuf.npz",
+    "sha256": "1272c739b9590ae6c1924376efb75fd499c85653223bd99715e8ddaf1ac7f6f6"
+  },
+  "effective_quadrature": {
+    "longitudinal_gauss_order": 36,
+    "section_gauss_order": 22
+  },
+  "equilibration_iterations": 2,
+  "inputs": {
+    "case": {
+      "name": "torsion_PV.yaml",
+      "path": "/home/giovanni/templast/continuous-section-field/cuf/tapper_car_clean/cases/torsion_PV.yaml",
+      "sha256": "47a0b0a3382e730bbdb62a347290bfff237aaa3ee464f5d7be79a7f4a5d044ca"
+    },
+    "model": {
+      "name": "double_t_PV.yaml",
+      "path": "/home/giovanni/templast/continuous-section-field/cuf/tapper_car_clean/models/double_t_PV.yaml",
+      "sha256": "d3c49018deed3592afec4c746e756df2d573367a0ecb16a54194b45de633e1ed"
+    },
+    "problem": {
+      "name": "torsion_PV.yaml",
+      "path": "/home/giovanni/templast/continuous-section-field/cuf/tapper_car_clean/problem/torsion_PV.yaml",
+      "sha256": "66a7980c22e0db72152c07f8dcdcde2288b2f1b9d0f48a701f2f07d85e209349"
+    }
+  },
+  "schema": "csf-cuf-checkpoint-manifest-v1",
+  "scope": "Top-level input YAML files; transitive dependencies are not fingerprinted.",
+  "software": {
+    "cuf_python_source_tree_sha256": "49a395a02dd23a156c972f6733833d934f70c1f9a156e870eeb1e59cf962082b",
+    "numpy": "2.4.6",
+    "python": "3.13.12",
+    "scipy": "1.15.3"
+  }
+}

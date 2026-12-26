@@ -1012,6 +1012,33 @@ class AugmentedSparseLinearSolver:
         return float(np.max(row_sums)) if row_sums.size else 0.0
 
     @staticmethod
+    def _block_residual_diagnostic(
+        residuals: np.ndarray,
+        primal_size: int,
+    ) -> str:
+        """Report separate absolute infinity norms in original KKT coordinates.
+
+        The equilibrium and constraint blocks have different physical scales.
+        These values are descriptive only, with no numerical acceptance test.
+        The existing global relative residual is reported separately.
+        """
+        equilibrium = residuals[:primal_size]
+        constraints = residuals[primal_size:]
+        equilibrium_text = (
+            f"{np.max(np.abs(equilibrium)):.12e}"
+            if equilibrium.size else "not_applicable"
+        )
+        constraint_text = (
+            f"{np.max(np.abs(constraints)):.12e}"
+            if constraints.size else "not_applicable"
+        )
+        return (
+            f"equilibrium_residual_abs_inf={equilibrium_text} "
+            f"constraint_residual_abs_inf={constraint_text} "
+            "residual_check=diagnostic_only"
+        )
+
+    @staticmethod
     def _relative_solution_change(current: np.ndarray, previous: np.ndarray) -> float:
         """Relative Euclidean difference of two solutions in original coordinates."""
         current_norm = float(np.linalg.norm(current))
@@ -1081,6 +1108,7 @@ class AugmentedSparseLinearSolver:
             "[kkt-solution-diagnostic] "
             f"iterations={self.equilibration_iterations} "
             f"relative_residual_inf={relative_residual:.12e} "
+            f"{self._block_residual_diagnostic(residuals, system.primal_size)} "
             "relative_solution_change_2=not_applicable",
             flush=True,
         )
@@ -1185,6 +1213,7 @@ class AugmentedSparseLinearSolver:
                 "[kkt-solution-diagnostic] "
                 f"iterations={iterations} "
                 f"relative_residual_inf={relative_residual:.12e} "
+                f"{self._block_residual_diagnostic(residuals, system.primal_size)} "
                 f"previous_iterations={previous_text} "
                 f"relative_solution_change_2={change_text}",
                 flush=True,

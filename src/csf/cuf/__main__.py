@@ -17,7 +17,9 @@ from csf.cuf.problem.problem_api import (
     load_problem,
     load_problem_adapter,
 )
-from csf.cuf.solver.engine import solve_case, solve_case_runs
+from csf.cuf.solver.engine import (
+    checkpoint_file_identity, solve_case, solve_case_runs,
+)
 
 
 def _adapter_is_path(reference: str | Path) -> bool:
@@ -123,9 +125,32 @@ def _write_outputs(
     )
 
 
+def _checkpoint_software_identity():
+    """Identify the running Python stack and the local CUF source contents."""
+    import hashlib
+    import platform
+    import numpy as np
+    import scipy
+
+    root = Path(__file__).resolve().parent
+    digest = hashlib.sha256()
+    for path in sorted(root.rglob("*.py")):
+        digest.update(path.relative_to(root).as_posix().encode() + b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return {
+        "python": platform.python_version(),
+        "numpy": np.__version__,
+        "scipy": scipy.__version__,
+        "cuf_python_source_tree_sha256": digest.hexdigest(),
+    }
+
+
 def run(case_path, *, progress=True):
+    # Record the actual top-level CLI inputs immediately before loading them.
+    inputs = {"case": checkpoint_file_identity(case_path)}
     case = load_case(case_path)
 
+    inputs["problem"] = checkpoint_file_identity(case.problem_path)
     problem_definition = load_problem(case.problem_path)
 
     local_composite = problem_definition.problem_type == "composite"
@@ -176,9 +201,14 @@ def run(case_path, *, progress=True):
         case.output_adapter_path
     )
 
+    inputs["model"] = checkpoint_file_identity(problem_definition.model_path)
     model = CSFCUFModelBridge.from_yaml(
         problem_definition.model_path
     )
+    checkpoint_provenance = {
+        "inputs": inputs,
+        "software": _checkpoint_software_identity(),
+    }
 
     if local_composite:
         problem = build_local_composite_problem(problem_definition)
@@ -248,6 +278,7 @@ def run(case_path, *, progress=True):
             model,
             problem,
             progress=progress,
+            checkpoint_provenance=checkpoint_provenance,
         )
 
         paths = _write_outputs(
@@ -282,6 +313,7 @@ def run(case_path, *, progress=True):
         model,
         problem,
         progress=progress,
+        checkpoint_provenance=checkpoint_provenance,
     ):
         current_iterations = solved_run.equilibration_iterations
         paths = _write_outputs(

@@ -1,6 +1,6 @@
-# Version: CSF-CUF self-contained field evaluator v3 - 2026-09-22
+# Version: CSF-CUF pure displacement-field evaluator - 2026-12-25
 #!/usr/bin/env python3
-"""Evaluate u, grad(u), strain, C and stress from one self-contained CUF NPZ."""
+"""Evaluate displacement, gradient and strain from a pure CUF NPZ."""
 
 from __future__ import annotations
 
@@ -16,8 +16,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
             "Load a self-contained CUF .cuf.npz checkpoint and evaluate the "
-            "continuous displacement, strain, constitutive and stress fields "
-            "at one physical point."
+            "continuous displacement, displacement gradient and strain "
+            "at one physical point. Constitutive matrix and stress require "
+            "the separate physical model and are not evaluated by this tool."
         )
     )
     parser.add_argument("checkpoint", type=Path, help="Path to the .cuf.npz file")
@@ -45,12 +46,6 @@ def main() -> None:
     args = build_parser().parse_args()
 
     field = CompiledDisplacementField.load(args.checkpoint)
-    if not field.has_self_contained_stress:
-        raise RuntimeError(
-            "checkpoint does not contain the self-contained CSF constitutive "
-            "context; regenerate it with the updated solver"
-        )
-
     x = float(args.x)
     y = float(args.y)
     z = float(args.z)
@@ -58,16 +53,8 @@ def main() -> None:
     displacement = field(x, y, z)
     gradient = field.displacement_gradient(x, y, z)
     strain = field.strain(x, y, z)
-    domain = field.domain_at_point(x, y, z)
-    constitutive = field.constitutive_matrix(x, y, z)
-    stress = field.stress(x, y, z)
-
-    metadata = field.metadata
     print(f"Checkpoint : {args.checkpoint}")
-    print(f"Case       : {metadata.get('case_name', '<unknown>')}")
     print(f"Point      : x={x:g}, y={y:g}, z={z:g}")
-    print(f"Domain id  : {getattr(domain, 'domain_id', '<unknown>')}")
-    print(f"Domain name: {getattr(domain, 'name', None) or '<unnamed>'}")
     print()
 
     _print_vector(
@@ -94,19 +81,10 @@ def main() -> None:
         strain,
     )
 
-    _print_matrix("CONSTITUTIVE MATRIX C", constitutive)
-
-    _print_vector(
-        "STRESS",
-        (
-            "sigma_xx",
-            "sigma_yy",
-            "sigma_zz",
-            "tau_yz",
-            "tau_xz",
-            "tau_xy",
-        ),
-        stress,
+    print(
+        "CONSTITUTIVE MATRIX AND STRESS: not evaluated. "
+        "The NPZ contains only the displacement representation; "
+        "the separate physical model is required."
     )
 
 

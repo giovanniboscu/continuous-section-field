@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+import math
 from typing import Callable, Hashable, Sequence
 
 import numpy as np
@@ -507,6 +508,9 @@ class MaterialConstitutive(ConstitutiveProvider):
     and an optional Poisson coefficient.
 
     If nu is defined, the standard isotropic elastic closure is used.
+    For non-void material, E, G and nu must satisfy the isotropic relation
+    G = E / (2 * (1 + nu)) within a relative tolerance of 1e-10.
+    The supplied E and G are not modified.
 
     If nu is None, CSF uses an uncoupled two-modulus elastic law:
     E controls the normal stiffness terms and G controls the shear
@@ -590,12 +594,34 @@ class MaterialConstitutive(ConstitutiveProvider):
 
             return C
 
-        # Isotropic elastic closure.
-        #
-        # E and G define the complete isotropic constitutive matrix.
-        # The presence of nu identifies the CSF material as using
-        # Poisson coupling.
+        # Isotropic elastic closure. E and G define the matrix, and the
+        # declared Poisson coefficient must describe that same material.
+        try:
+            nu = float(nu)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError(
+                f"invalid isotropic Poisson coefficient nu={nu!r} "
+                f"at x={x}, y={y}, z={z}, domain_id={domain_id}"
+            ) from exc
 
+        if not math.isfinite(nu) or not -1.0 < nu < 0.5:
+            raise ValueError(
+                "invalid isotropic Poisson coefficient: require finite "
+                f"-1 < nu < 0.5, got nu={nu} "
+                f"at x={x}, y={y}, z={z}, domain_id={domain_id}"
+            )
+
+        expected_G = E / (2.0 * (1.0 + nu))
+        # Relative-only comparison: independent of the units and absolute
+        # scale of the carriers. No material parameter is silently adjusted.
+        if not math.isfinite(expected_G) or not math.isclose(
+            G, expected_G, rel_tol=1.0e-10, abs_tol=0.0
+        ):
+            raise ValueError(
+                "inconsistent isotropic E-G-nu: require G=E/(2*(1+nu)); "
+                f"got E={E}, G={G}, nu={nu}, expected G={expected_G} "
+                f"at x={x}, y={y}, z={z}, domain_id={domain_id}"
+            )
 
         denominator = 3.0 * G - E
         scale = max(abs(E), abs(G))

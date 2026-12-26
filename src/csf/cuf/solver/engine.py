@@ -420,27 +420,17 @@ def _longitudinal_gauss_requirement(
     section_provider,
     constitutive_provider,
 ):
-    """Estimate the polynomial degree that must be integrated along x.
+    """Estimate the longitudinal quadrature requirement.
 
-    The estimate is intentionally conservative and is used only to prevent
-    silent longitudinal under-integration.
-
-    Assumptions checked here before using the estimate:
-    - CSF polygon topology is unchanged between x0, xmid and x1;
-    - every polygon vertex evolves affinely in x;
-    - the constitutive matrix sampled on each moving domain evolves affinely
-      in x.
-
-    Under those checked assumptions, an affine variation of one transverse
-    coordinate turns a tensor Maclaurin product into an x-polynomial of degree
-    up to 2N; variation of both coordinates can reach 4N.  The polygon-area
-    Jacobian contributes one degree per varying transverse coordinate.  An
-    affine constitutive variation contributes one further degree.  Finally,
-    the product of two longitudinal basis functions contributes at most twice
-    the polynomial degree declared by the selected longitudinal plugin.  This
-    is a safe upper bound; individual nucleus terms can
-    have lower degree because derivatives reduce polynomial order.
+    The geometric contribution assumes affine polygon mappings. Only
+    topology and vertex shapes at the sampled stations are checked here.
+    Material degree is taken exclusively from the case configuration.
+    If omitted, zero is added to the known degree contributions, but the
+    material degree is unknown and polynomial exactness is not guaranteed.
+    For non-polynomial longitudinal bases the plugin supplies a recommendation.
     """
+
+    import warnings
 
     x0, x1 = map(float, section_provider.longitudinal_domain())
     xm = 0.5 * (x0 + x1)
@@ -454,16 +444,6 @@ def _longitudinal_gauss_requirement(
             "cannot estimate longitudinal Gauss order: CSF domain count "
             "changes along x"
         )
-
-    def close(a, b):
-        a = np.asarray(a, dtype=float)
-        b = np.asarray(b, dtype=float)
-        scale = max(
-            1.0,
-            float(np.max(np.abs(a))) if a.size else 0.0,
-            float(np.max(np.abs(b))) if b.size else 0.0,
-        )
-        return bool(np.allclose(a, b, rtol=1.0e-10, atol=1.0e-10 * scale))
 
     varies_y = False
     varies_z = False
@@ -495,52 +475,6 @@ def _longitudinal_gauss_requirement(
     configured_material_degree = (
         case.longitudinal.material_polynomial_degree
     )
-    material_varies = False
-
-    for domain_id, (d0, dm, d1) in enumerate(
-        zip(domains0, domainsm, domains1),
-        start=1,
-    ):
-        def representative(domain):
-            vertices = np.asarray(domain.vertices, dtype=float)
-            return tuple(np.mean(vertices, axis=0))
-
-        y0, z0 = representative(d0)
-        ym, zm = representative(dm)
-        y1, z1 = representative(d1)
-
-        C0 = np.asarray(
-            constitutive_provider.matrix(
-                x=x0, domain_id=domain_id, y=y0, z=z0
-            ),
-            dtype=float,
-        )
-        Cm = np.asarray(
-            constitutive_provider.matrix(
-                x=xm, domain_id=domain_id, y=ym, z=zm
-            ),
-            dtype=float,
-        )
-        C1 = np.asarray(
-            constitutive_provider.matrix(
-                x=x1, domain_id=domain_id, y=y1, z=z1
-            ),
-            dtype=float,
-        )
-
-        if (
-            configured_material_degree is None
-            and not close(Cm, 0.5 * (C0 + C1))
-        ):
-            raise ValueError(
-                "cannot estimate longitudinal Gauss order: constitutive "
-                f"variation is not affine in x for domain {domain_id}; "
-                "set longitudinal.material_polynomial_degree in the case "
-                "YAML to the maximum material-law degree across all polygons"
-            )
-
-        material_varies = material_varies or (not close(C0, C1))
-        
     ################################################################# 
     # here    
     # contribution of the interaction to the degree of the polynomial 
@@ -565,20 +499,25 @@ def _longitudinal_gauss_requirement(
     # conservative upper bound.
     geometry_jacobian_degree = 2
     
-    # When omitted, preserve the historical automatic behavior:
-    # constant material -> degree 0; affine material -> degree 1.
-    # For custom/non-affine laws the user supplies the maximum polynomial
-    # degree across all CSF polygons in the case YAML.
+    # Never infer the degree of the constitutive field from samples.
     if configured_material_degree is None:
-        material_degree = 1 if material_varies else 0
-        material_degree_source = "automatic"
+        material_degree = 0  # contribution only; actual degree is unknown
+        material_degree_source = "unspecified"
+        material_varies = None
+        warnings.warn(
+            "longitudinal.material_polynomial_degree not specified. "
+            "Using zero contribution to the quadrature degree estimate; "
+            "polynomial exactness for material variation is not guaranteed.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
     else:
         material_degree = int(configured_material_degree)
         material_degree_source = "configured"
-    
-    # Coefficient variation is polynomial even when the selected FE shape
-    # functions are not.  Do not assign a fictitious polynomial degree to
-    # the trigonometric Navier nodal basis.
+        # This is based on the declared degree, not on observed variation.
+        material_varies = bool(material_degree)
+
+    # Keep the existing degree combination and plugin quadrature rule.
     coefficient_degree = (
         transverse_x_degree
         + geometry_jacobian_degree
@@ -607,7 +546,7 @@ def _longitudinal_gauss_requirement(
             None if polynomial_degree is None else int(polynomial_degree)
         ),
         "minimum_gauss_order": int(minimum_gauss_order),
-        "material_varies": bool(material_varies),
+        "material_varies": material_varies,
         "material_polynomial_degree": int(material_degree),
         "material_degree_source": material_degree_source,
     }    
@@ -1025,12 +964,103 @@ def _perfect_bond_constraints(
     return LinearConstraintSystem(matrix=matrix, rhs=rhs, constraints=metadata)
 
 
+def checkpoint_file_identity(path):
+    """Fingerprint one original input file; no YAML interpretation."""
+    import hashlib
+
+    path = Path(path).resolve()
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return {"name": path.name, "path": str(path), "sha256": digest.hexdigest()}
+
+
+def _save_checkpoint_manifest(
+    checkpoint_path, checkpoint_hash, provenance, *, case_name,
+    equilibration_iterations, section_gauss_order, longitudinal_gauss_order,
+):
+    """Write an independent JSON sidecar after successful NPZ persistence.
+
+    A missing or unwritable manifest never prevents using the solved field.
+    No extra metadata is added to the numerical NPZ.
+    """
+    import json
+    import os
+    import tempfile
+    import warnings
+
+    checkpoint_path = Path(checkpoint_path)
+    path = checkpoint_path.with_suffix(".manifest.json")
+    temporary_path = None
+    try:
+        # Never leave provenance from a previous solve attached to a new file.
+        path.unlink(missing_ok=True)
+        if provenance is None:
+            return None
+
+        inputs = provenance["inputs"]
+        changed_inputs = []
+        for name, identity in inputs.items():
+            try:
+                unchanged = checkpoint_file_identity(identity["path"])["sha256"] == identity["sha256"]
+            except OSError:
+                unchanged = False
+            if not unchanged:
+                changed_inputs.append(name)
+        payload = {
+            "schema": "csf-cuf-checkpoint-manifest-v1",
+            "case_name": str(case_name),
+            "checkpoint": {"name": checkpoint_path.name, "sha256": checkpoint_hash},
+            "inputs": inputs,
+            "changed_or_unreadable_inputs_at_checkpoint": changed_inputs,
+            "software": provenance["software"],
+            "effective_quadrature": {
+                "section_gauss_order": int(section_gauss_order),
+                "longitudinal_gauss_order": int(longitudinal_gauss_order),
+            },
+            "equilibration_iterations": int(equilibration_iterations),
+            "scope": "Top-level input YAML files; transitive dependencies are not fingerprinted.",
+        }
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent,
+            prefix=f".{path.name}.", suffix=".tmp", delete=False,
+        ) as stream:
+            temporary_path = Path(stream.name)
+            json.dump(payload, stream, indent=2, sort_keys=True, allow_nan=False)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary_path, path)
+        if changed_inputs:
+            warnings.warn(
+                "Checkpoint manifest: input files changed or became unreadable "
+                "after fingerprinting: " + ", ".join(changed_inputs),
+                RuntimeWarning, stacklevel=2,
+            )
+        return path
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        warnings.warn(
+            f"Checkpoint manifest not saved ({path}): {exc}. "
+            "The NPZ is unchanged; do not rely on any previous manifest.",
+            RuntimeWarning, stacklevel=2,
+        )
+        return None
+    finally:
+        if temporary_path is not None:
+            try:
+                temporary_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
 def solve_case_runs(
     case,
     model_bridge,
     problem,
     *,
     progress: bool = True,
+    checkpoint_provenance=None,
 ) -> Iterator[CSFCUFSolutionRun]:
     """Yield successful CUF solutions for the requested equilibration runs.
 
@@ -1447,6 +1477,15 @@ def solve_case_runs(
                         case.output_dir / checkpoint_name
                     )
                 )
+                manifest_path = _save_checkpoint_manifest(
+                    checkpoint_path, checkpoint_hash, checkpoint_provenance,
+                    case_name=case_name,
+                    equilibration_iterations=equilibration_iterations,
+                    section_gauss_order=effective_section_gauss_order,
+                    longitudinal_gauss_order=effective_longitudinal_gauss_order,
+                )
+                if manifest_path is not None and progress:
+                    print(f"[solution-checkpoint] manifest={manifest_path}", flush=True)
                 if progress:
                     print(
                         "[solution-checkpoint] "
@@ -1513,7 +1552,10 @@ def solve_case_runs(
             )
 
 
-def solve_case(case, model_bridge, problem, *, progress: bool = True) -> CSFCUFSolution:
+def solve_case(
+    case, model_bridge, problem, *, progress: bool = True,
+    checkpoint_provenance=None,
+) -> CSFCUFSolution:
     """Solve one scalar-equilibration case and return its displacement field.
 
     This preserves the historical public contract. Sweep cases deliberately use
@@ -1532,6 +1574,7 @@ def solve_case(case, model_bridge, problem, *, progress: bool = True) -> CSFCUFS
         model_bridge,
         problem,
         progress=progress,
+        checkpoint_provenance=checkpoint_provenance,
     )
     try:
         first = next(runs)

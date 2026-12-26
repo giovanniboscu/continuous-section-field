@@ -1,0 +1,6 @@
+# FEM3D generated solution checkpoints
+output/*/fem_bending/*/solution.npz
+output/*/fem_torsion/*/solution.npz
+
+# macOS metadata
+.DS_Store

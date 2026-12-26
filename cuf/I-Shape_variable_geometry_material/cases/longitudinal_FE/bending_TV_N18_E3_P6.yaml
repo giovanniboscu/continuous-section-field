@@ -1,0 +1,29 @@
+case:
+  name: bending_TV_N18_E3_P6
+
+problem:
+  yaml: ../../problem/bending_TV.yaml
+  adapter: csf.cuf.adapters.problem.surface_halfwave_transverse_supported
+
+cuf:
+  basis: scaled_maclaurin
+  order: 18
+
+longitudinal:
+  method: finite_element
+  elements: 3
+  basis: lagrange
+  order: 6
+  gauss_order: 30
+  material_polynomial_degree: 3
+section_integration:
+  method: fixed_gauss_polygon
+  gauss_order: 6
+
+solver:
+  equilibration:
+    iterations: [1,2,3]
+
+output:
+  adapter: csf.cuf.adapters.output.displacement_post
+  directory: ../../output/TV/longitudinal_FE/bending_N18_E3_P6

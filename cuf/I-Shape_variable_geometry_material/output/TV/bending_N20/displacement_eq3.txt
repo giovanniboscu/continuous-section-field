@@ -1,0 +1,29 @@
+CSF-CUF - DIMENSIONAL DISPLACEMENTS
+===================================
+No displacement normalization or material reference.
+Units: mm (for N-mm-MPa inputs).
+Components: ux=-uz_solver, uy=uy_solver, uz=ux_solver.
+Locations: solver/CSF coordinates.
+Longitudinal search stations: 201
+
+GLOBAL MAXIMUM DISPLACEMENTS [mm]
+model                    ux_max           |uy|_max             uz_max
+CSF-CUF         1.069969215e+00    7.608342129e-03    2.212056783e-01
+
+LOCATIONS OF GLOBAL MAXIMA
+component criterion      extreme [mm]      signed [mm]      x [mm]      y [mm]      z [mm]
+ux        max         1.069969215e+00  1.069969215e+00     500.000      33.333     -42.500
+uy        max_abs     7.608342129e-03 -7.608342129e-03     475.000      33.333     -67.875
+uz        max         2.212056783e-01  2.212056783e-01       0.000      -0.000      75.000
+
+SECTION (x-x0)/L = 0.000   x = 0.000 mm
+component criterion      extreme [mm]      signed [mm]      x [mm]      y [mm]      z [mm]
+ux        max        -1.037661159e-13 -1.037661159e-13       0.000     -25.000      75.000
+uy        max_abs     1.761067528e-14 -1.761067528e-14       0.000      33.333      75.000
+uz        max         2.212056783e-01  2.212056783e-01       0.000      -0.000      75.000
+
+SECTION (x-x0)/L = 0.500   x = 500.000 mm
+component criterion      extreme [mm]      signed [mm]      x [mm]      y [mm]      z [mm]
+ux        max         1.069969215e+00  1.069969215e+00     500.000      33.333     -42.500
+uy        max_abs     7.584640025e-03 -7.584640025e-03     500.000      33.333     -67.500
+uz        max         3.206617909e-03  3.206617909e-03     500.000     -28.412      67.500

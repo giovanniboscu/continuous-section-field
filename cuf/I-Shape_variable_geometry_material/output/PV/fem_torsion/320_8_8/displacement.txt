@@ -1,0 +1,20 @@
+FEM3D - DIMENSIONAL DISPLACEMENTS
+=================================
+Checkpoint: output/PV/fem_torsion/320_8_8/solution.npz
+Criterion profile: torsion; load: torsion_halfwave_line_pair_global_z_dx
+Mesh: nx=320, nu=8, nv=8; nodes=122943; H8=107520
+No displacement normalization or material reference.
+Units: mm (for N-mm-MPa inputs).
+Components: ux=-uz_solver, uy=uy_solver, uz=ux_solver.
+Locations: solver/CSF coordinates.
+
+GLOBAL MAXIMUM DISPLACEMENTS [mm]
+model                  |ux|_max           |uy|_max             uz_max
+FEM3D           7.013269604e-03    1.630937883e-02    1.495289670e-03
+
+LOCATIONS OF GLOBAL MAXIMA
+component criterion      extreme [mm]      signed [mm]      x [mm]      y [mm]      z [mm]
+ux        max_abs     7.013269604e-03  7.013269604e-03     512.500      33.333     -75.000
+uy        max_abs     1.630937883e-02 -1.630937883e-02     509.375      33.333     -75.000
+uz        max         1.495289670e-03  1.495289670e-03    1000.000     -33.333     -50.000
+

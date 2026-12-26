@@ -269,6 +269,54 @@ class _SectionEvaluationCache:
         return value
 
 
+def _is_void_domain(domain):
+    return getattr(domain, "weightabs", None) == 0.0
+
+
+def _net_domain_patches(domain, grid_n):
+    """Cover a polygon minus its children with closed, material-only strips.
+
+    Use the same net transverse slices as the sectional integrator. Between
+    successive vertex abscissae, the interval endpoints are affine. Their
+    values at two interior stations define the trapezoid (possibly triangular).
+    Each strip is searched on a unit square mapped into the actual material.
+    """
+    from csf.cuf.numerics import FixedGaussPolygonIntegrator
+
+    slicer = FixedGaussPolygonIntegrator
+    for lo, hi in slicer._y_subintervals(domain):
+        left = slicer._net_z_intervals_at_y(domain, lo + .25*(hi-lo))
+        right = slicer._net_z_intervals_at_y(domain, lo + .75*(hi-lo))
+        if len(left) != len(right):
+            raise ValueError("Unsupported changing net-domain topology in section extrema")
+        for a, b in zip(left, right):
+            z0 = 1.5*np.asarray(a) - .5*np.asarray(b)
+            z1 = 1.5*np.asarray(b) - .5*np.asarray(a)
+            if np.any(~np.isfinite([z0,z1])):
+                raise ValueError("Nonfinite net-domain boundaries in section extrema")
+            tol = 1.e-10 * max(1., *np.abs(z0), *np.abs(z1))
+            if z0[1] < z0[0]-tol or z1[1] < z1[0]-tol:
+                raise ValueError("Invalid net-domain interval in section extrema")
+            # Clamp only collapsed endpoints affected by roundoff.
+            z0[1] = max(z0[0], z0[1])
+            z1[1] = max(z1[0], z1[1])
+
+            def mapping(q, lo=lo, hi=hi, z0=z0, z1=z1):
+                t, r = np.clip(q, 0., 1.)
+                low, high = (1.-t)*z0 + t*z1
+                return float((1.-t)*lo + t*hi), float((1.-r)*low + r*high)
+
+            grid = np.linspace(0., 1., grid_n)
+            coordinates = [(float(t),float(r)) for t in grid for r in grid]
+            yield {
+                "bounds": (0., 1., 0., 1.),
+                "is_rectangle": True,
+                "points": [mapping(q) for q in coordinates],
+                "parameters": coordinates,
+                "mapping": mapping,
+            }
+
+
 def _prepare_section_domains(section_provider, x: float, grid_n: int):
     """Build section sampling geometry once and reuse it for all components."""
     x = float(x)
@@ -276,6 +324,11 @@ def _prepare_section_domains(section_provider, x: float, grid_n: int):
     prepared = []
 
     for domain in section_provider.domains(x):
+        if _is_void_domain(domain):
+            continue
+        if getattr(domain, "excluded_vertices", ()):
+            prepared.extend(_net_domain_patches(domain, local_grid_n))
+            continue
         y_min, y_max, z_min, z_max = _domain_bounds(domain)
         is_rectangle = _is_axis_aligned_rectangle(domain)
 
@@ -339,6 +392,16 @@ def section_displacement_extremum(
     component_index = _COMPONENT_INDEX[component]
     x = float(x)
     best = None
+
+    field = _compiled_field_for_postprocessing(u)
+    if (getattr(field, "_solved_nodal_domain_power_coefficients", None) is not None
+            or getattr(field, "_solved_nodal_domain_natural_coefficients", None) is not None):
+        if any(_is_void_domain(d) or getattr(d, "excluded_vertices", ())
+               for d in section_provider.domains(x)):
+            raise ValueError(
+                "Generic domain-wise extrema with voids or nested domains "
+                "require an explicit material-side evaluator"
+            )
 
     if u_at_x is None and callable(getattr(u, "section_evaluator", None)):
         u_at_x = fast_section_evaluator(u, x)
@@ -412,12 +475,15 @@ def section_displacement_extremum(
 
                 for index in start_indices:
                     _, y0, z0 = samples[int(index)]
+                    mapping = prepared.get("mapping")
+                    start = ((y0, z0) if mapping is None
+                             else prepared["parameters"][int(index)])
 
                     # Paper components: ux=-solver uz; uy=solver uy;
                     # uz=solver ux. Supply the exact objective gradient only
                     # when the public solved-field API makes it available.
                     jac = None
-                    if gradient_at_x is not None:
+                    if gradient_at_x is not None and mapping is None:
                         solver_row = (2, 1, 0)[component_index]
                         paper_sign = (-1.0, 1.0, 1.0)[component_index]
                         def jac(q):
@@ -427,8 +493,10 @@ def section_displacement_extremum(
                             return -sign * paper_sign * g[solver_row, :]
 
                     result = minimize(
-                        lambda q: -sign * signed_value(q[0], q[1]),
-                        x0=np.asarray((y0, z0), dtype=float),
+                        (lambda q: -sign * signed_value(q[0], q[1]))
+                        if mapping is None else
+                        (lambda q: -sign * signed_value(*mapping(q))),
+                        x0=np.asarray(start, dtype=float),
                         method="L-BFGS-B",
                         jac=jac,
                         bounds=((y_min, y_max), (z_min, z_max)),
@@ -439,8 +507,11 @@ def section_displacement_extremum(
                         },
                     )
 
-                    y_opt = float(result.x[0])
-                    z_opt = float(result.x[1])
+                    if mapping is None:
+                        y_opt = float(result.x[0])
+                        z_opt = float(result.x[1])
+                    else:
+                        y_opt, z_opt = mapping(result.x)
                     value_opt = signed_value(y_opt, z_opt)
                     score_opt = _criterion_score(value_opt, operation)
 
@@ -772,8 +843,10 @@ def _static_transverse_polynomial_extrema(u, model_bridge, x: float, spec):
     if not callable(getattr(field, '_longitudinal_values_and_derivatives', None)):
         return None
 
-    domains = tuple(model_bridge.section_provider.domains(float(x)))
-    if not domains or not all(_is_axis_aligned_rectangle(d) for d in domains):
+    domains = tuple(d for d in model_bridge.section_provider.domains(float(x))
+                    if not _is_void_domain(d))
+    if (not domains or any(getattr(d, "excluded_vertices", ()) for d in domains)
+            or not all(_is_axis_aligned_rectangle(d) for d in domains)):
         return None
 
     element = field._element_index(float(x))
@@ -945,7 +1018,11 @@ def _exact_moving_natural_section_extrema(u, model_bridge, x: float, spec):
     best = {name: None for name in ('ux', 'uy', 'uz')}
     component_map = ((2, -1.), (1, 1.), (0, 1.))
 
-    for k in indices:
+    for domain, k in zip(physical, indices):
+        if _is_void_domain(domain):
+            continue
+        if getattr(domain, "excluded_vertices", ()):
+            return None
         quad = vertices[k]
         if not _quad_regular(quad):
             return None
@@ -1067,6 +1144,10 @@ def _exact_nodal_section_extrema(u, model_bridge, x: float, spec):
     component_map = ((2, -1.), (1, 1.), (0, 1.))
 
     for k, domain in enumerate(domains):
+        if _is_void_domain(domain):
+            continue
+        if getattr(domain, "excluded_vertices", ()):
+            return None
         ylo, yhi, zlo, zhi = _domain_bounds(domain)
         cy, cz = (ylo+yhi)/2., (zlo+zhi)/2.
         hy, hz = (yhi-ylo)/2., (zhi-zlo)/2.
@@ -1255,6 +1336,13 @@ def _format_report_text(*, u, model_bridge, case, spec):
     lines.append(spec["title"])
     lines.append("=" * len(spec["title"]))
     lines.append("")
+    lines.append("WARNING: Carrera normalization uses the Young's modulus E")
+    lines.append("of the initial section as a fixed reference.")
+    lines.append("This normalization is intended for constant E and is not")
+    lines.append("applicable to longitudinally varying E.")
+    lines.append("Use the dimensional displacement report instead.")
+    lines.append("")
+
     lines.append("GLOBAL MAXIMUM DISPLACEMENTS - PAPER FORMAT")
     lines.append("-------------------------------------------")
     lines.append(
