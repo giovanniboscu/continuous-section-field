@@ -20,9 +20,9 @@ Three configurations are considered, progressively introducing material and geom
 
 | Model | Geometry | Material properties | CSF model |
 |---|---|---|---|
-| PC — Prismatic Constant | Constant | Constant | [double_t_PC.yaml](models/double_t_PC.yaml) |
-| PV — Prismatic Variable | Constant | Continuously variable | [double_t_PV.yaml](models/double_t_PV.yaml) |
-| TV — Tapered Variable | Continuously variable | Continuously variable | [double_t_TV.yaml](models/double_t_TV.yaml) |
+| PC - Prismatic Constant | Constant | Constant | [double_t_PC.yaml](models/double_t_PC.yaml) |
+| PV - Prismatic Variable | Constant | Continuously variable | [double_t_PV.yaml](models/double_t_PV.yaml) |
+| TV - Tapered Variable | Continuously variable | Continuously variable | [double_t_TV.yaml](models/double_t_TV.yaml) |
 
 Each configuration is investigated under bending and torsional loading.
 
@@ -112,10 +112,10 @@ Additional configurations are retained to document the transition from Navier to
 
 | Investigation | Case file |
 |---|---|
-| TV bending — Navier N18 | [bending_TV.yaml](cases/bending_TV.yaml) |
-| TV bending — Navier N20 | [bending_TV_N20.yaml](cases/bending_TV_N20.yaml) |
-| TV bending — Lagrange refinement | [bending_TV_N18_E3_P6.yaml](cases/longitudinal_FE/bending_TV_N18_E3_P6.yaml) |
-| TV torsion — Lagrange refinement | [torsion_TV_N21_E3_P6.yaml](cases/longitudinal_FE/torsion_TV_N21_E3_P6.yaml) |
+| TV bending - Navier N18 | [bending_TV.yaml](cases/bending_TV.yaml) |
+| TV bending - Navier N20 | [bending_TV_N20.yaml](cases/bending_TV_N20.yaml) |
+| TV bending - Lagrange refinement | [bending_TV_N18_E3_P6.yaml](cases/longitudinal_FE/bending_TV_N18_E3_P6.yaml) |
+| TV torsion - Lagrange refinement | [torsion_TV_N21_E3_P6.yaml](cases/longitudinal_FE/torsion_TV_N21_E3_P6.yaml) |
 
 These investigations support the selection of the final numerical configurations without increasing the number of physical CSF domains.
 
