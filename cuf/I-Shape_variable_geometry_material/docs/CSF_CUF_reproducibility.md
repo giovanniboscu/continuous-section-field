@@ -67,7 +67,7 @@ All use longitudinal Gauss order 30 and fixed polygon Gauss order 6; PV/TV mater
 
 ## 4. Run PC and PV
 
-PC historical reports use `carrera_post` for the dimensionless paper comparison. PV and TV must use `csf.cuf.adapters.output.displacement_post` (no E normalization). Check the `output.adapter` in each YAML before running; the original archive predates this correction. Keep PC paper-format reports separately if switching PC to dimensional output.
+PV and TV must use `csf.cuf.adapters.output.displacement_post` (no E normalization). Check the `output.adapter` in each YAML before running; the original archive predates this correction. Keep PC paper-format reports separately if switching PC to dimensional output.
 
 ```bash
 for m in PC PV; do
