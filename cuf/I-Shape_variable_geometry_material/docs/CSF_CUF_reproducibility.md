@@ -71,7 +71,7 @@ PV and TV must use `csf.cuf.adapters.output.displacement_post` (no E normalizati
 
 ```bash
 for m in PC PV; do
-  for p in bending torsion; do
+  for p in bending orsion; do
     time csf-cuf cases/${p}_${m}.yaml
   done
 done
@@ -79,7 +79,7 @@ cat output/PV/bending/displacement_eq3.txt
 cat output/PV/torsion/displacement_eq3.txt
 ```
 
-Historical PC EQ3 paper-format values: bending (4.050879, 3.039452, 8.745212), torsion (2.291586, 4.936618, 4.672079). See [bending report](../output/PC/bending/table9_style_eq3.txt) and [torsion report](../output/PC/torsion/table10_style_eq3.txt). These are scaled values, not mm. PC historical local FEM checkpoints and timing logs are not available in the supplied archive.
+PC EQ3 paper-format values: bending (4.050879, 3.039452, 8.745212), torsion (2.291586, 4.936618, 4.672079). See [bending report](../output/PC/bending/table9_style_eq3.txt) and [torsion report](../output/PC/torsion/table10_style_eq3.txt). These are scaled values, not mm. PC historical local FEM checkpoints and timing logs are not available in the supplied archive.
 
 ## 5. Run TV baseline and final configurations
 
