@@ -22,7 +22,7 @@ Use a checkout of the repository that provides the registered basis `nodal_te_le
 
 ```bash
 python -m pip install -e .
-python -m pip install numpy matplotlib pyyaml
+python -m pip install numpy matplotlib pyyaml pypardiso
 csf-cuf --help
 cd cuf/c-shape_t9t10
 ```
