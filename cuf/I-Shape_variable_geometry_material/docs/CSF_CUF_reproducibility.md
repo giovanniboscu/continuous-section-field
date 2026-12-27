@@ -59,7 +59,7 @@ PV retains the Navier nodal basis because its global extrema already agree suffi
 
 | Case | Transverse N | Longitudinal basis | Elements | Order | Equilibrations used for report |
 |---|---:|---|---:|---:|---|
-| PC bending/torsion | 18/21 | navier_nodal | 1 | 2 | 3 (historical) |
+| PC bending/torsion | 18/21 | navier_nodal | 1 | 2 | 3 |
 | PV bending/torsion | 18/21 | navier_nodal | 1 | 2 | 3 |
 | TV bending/torsion | 18/21 | lagrange | 2 | 6 | 1 |
 
