@@ -51,6 +51,8 @@ time csf-cuf cases/Fig9_LE.yaml
 time csf-cuf cases/Fig9_LE13_TE4.yaml
 time csf-cuf cases/Fig9_LE9_TE7.yaml
 time csf-cuf cases/Fig9_LE5_TE8.yaml
+
+python generate_fig9.py --cuf-only
 ```
 
 Each case writes `Fig9/output/Fig9_<tag>/profile.csv`. The generator creates `Fig9_CSF_CUF_solo_CUF.png`, its PDF counterpart and `Table1_Fig9.csv` in `Fig9/output/Fig9/`.
