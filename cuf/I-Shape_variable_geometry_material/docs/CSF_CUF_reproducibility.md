@@ -115,7 +115,7 @@ for e in 2 3; do
 done
 ```
 
-Historical bending E2/E3 runs performed three equilibrations; EQ1 is selected because the reported extrema are stable across all three. Torsion E2/E3 actually ran one equilibration. The commands above reproduce the selected EQ1 configuration, not the historical three-equilibration timings.
+ EQ1 is selected because the reported extrema are stable across all three. Torsion E2/E3 actually ran one equilibration. The commands above reproduce the selected EQ1 configuration, not the historical three-equilibration timings.
 
 ## 6. Numerical results
 
