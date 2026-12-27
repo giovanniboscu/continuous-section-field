@@ -129,3 +129,7 @@ The following resources provide an introduction to CSF-CUF, its configuration, a
 * G. Giunta, S. Belouettar, E. Carrera, **“Analysis of FGM Beams by Means of Classical and Advanced Theories”**, *Mechanics of Advanced Materials and Structures*, 17 (2010), 622-635.
 
 * S. O. Ojo, P. M. Weaver, **“Efficient strong Unified Formulation for stress analysis of non-prismatic beam structures”**, 2021.
+
+## External benchmarks
+
+- [I-section with variable geometry and material](https://github.com/giovanniboscu/csf-cuf-benchmarks/tree/main/I-Shape_variable_geometry_material)
