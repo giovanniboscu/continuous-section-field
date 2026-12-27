@@ -1,3 +1,5 @@
+# DRAFT
+
 # CSF–CUF: Beams with Continuously Varying Geometry and Material Properties
 
 ## Overview
