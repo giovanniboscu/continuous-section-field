@@ -47,6 +47,7 @@ From `cuf/c-shape_t9t10` run the commands below. Parentheses keep the directory 
  or
 
 ```
+cd Fig9
 time csf-cuf cases/Fig9_LE.yaml
 time csf-cuf cases/Fig9_LE13_TE4.yaml
 time csf-cuf cases/Fig9_LE9_TE7.yaml
