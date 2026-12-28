@@ -10,6 +10,9 @@ from csf.cuf.problem.point_bc import LinearConstraintSystem
 
 
 class FullClampConstraints:
+    def physical_boundary_condition(self):
+        return {"kind": "full_section_clamp", "locations": ("start", "end")}
+
     def build_constraints(
         self,
         *,

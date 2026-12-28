@@ -169,8 +169,142 @@ def resolve_basis_options(order, options):
     return labels, polygon_orders
 
 
+
+def resolve_declared_basis_options(order, options):
+    """Resolve freely named expansions from explicitly declared families.
+
+    Identifiers are opaque keys, never parsed as Taylor or LE labels.
+    The legacy parser remains unchanged for existing YAML files.
+    """
+    if set(options) != {"expansions", "node_groups"}:
+        raise ValueError("Expected expansions and node_groups")
+    expansions = options["expansions"]
+    if not isinstance(expansions, dict) or not expansions:
+        raise ValueError("expansions must be a non-empty mapping")
+    specs = {}
+    for name, spec in expansions.items():
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("Expansion identifiers must be non-empty strings")
+        if not isinstance(spec, dict):
+            raise ValueError(f"{name}: expansion must be a mapping")
+        family = spec.get("family")
+        if family == "TE":
+            if set(spec) != {"family", "order"}:
+                raise ValueError(f"{name}: TE requires family and order")
+            n = spec["order"]
+            if isinstance(n, bool) or not isinstance(n, Integral) or not 0 <= n <= order:
+                raise ValueError(f"{name}: TE order must be an integer in 0..cuf.order")
+            specs[name] = {"family": "TE", "order": int(n)}
+        elif family == "LE":
+            if set(spec) != {"family", "default_order", "polygon_orders"}:
+                raise ValueError(f"{name}: LE requires family, default_order and polygon_orders")
+            default = spec["default_order"]
+            if isinstance(default, bool) or not isinstance(default, Integral) or default != 2:
+                raise ValueError(f"{name}: LE default_order must be 2")
+            raw = spec["polygon_orders"]
+            if not isinstance(raw, dict):
+                raise ValueError(f"{name}: polygon_orders must be a mapping")
+            orders = {}
+            for polygon, p in raw.items():
+                if not isinstance(polygon, str) or not polygon.strip():
+                    raise ValueError(f"{name}: polygon names must be non-empty strings")
+                if isinstance(p, bool) or not isinstance(p, Integral) or p < 2:
+                    raise ValueError(f"{name}/{polygon}: degree must be an integer >= 2")
+                orders[polygon] = int(p)
+            specs[name] = {"family": "LE", "polygon_orders": orders}
+        else:
+            raise ValueError(f"{name}: declare family TE or LE explicitly")
+
+    groups = options["node_groups"]
+    if not isinstance(groups, list) or not groups:
+        raise ValueError("node_groups must be a non-empty list")
+    names = []
+    for group in groups:
+        if not isinstance(group, dict) or set(group) != {"nodes", "expansion"}:
+            raise ValueError("Each node group requires nodes and expansion")
+        nodes, name = group["nodes"], group["expansion"]
+        if (not isinstance(nodes, list) or len(nodes) != 2 or
+                any(isinstance(i, bool) or not isinstance(i, Integral) for i in nodes)):
+            raise ValueError("nodes must be [first, last] with inclusive integer endpoints")
+        first, last = nodes
+        if first != len(names) or last < first:
+            raise ValueError("Node ranges must start at 0 and be consecutive, without gaps or overlaps")
+        if not isinstance(name, str) or name not in specs:
+            raise ValueError("Node group refers to an undefined expansion")
+        names.extend([name] * (last - first + 1))
+
+    active_te = [specs[name]["order"] for name in names if specs[name]["family"] == "TE"]
+    if active_te and max(active_te) != order:
+        raise ValueError("cuf.order must equal maximum active Taylor order")
+
+    # The common LE catalogue contains the union, with the largest requested
+    # local order on each polygon. Unassigned expansions add no terms.
+    union = {}
+    labels = []
+    for name in names:
+        spec = specs[name]
+        if spec["family"] == "TE":
+            labels.append(f"TE{spec['order']}")
+        else:
+            orders = spec["polygon_orders"]
+            for polygon, degree in orders.items():
+                union[polygon] = max(union.get(polygon, 2), degree)
+            labels.append("LE_enriched" if any(p > 2 for p in orders.values()) else "LE9")
+    return labels, union, names, specs
+
+
+def apply_declared_le_subsets(basis, names, specs, section_provider):
+    """Map each distinct LE expansion to exact terms in the common catalogue."""
+    master = basis._le9
+    if master is None or not getattr(master, "enrichment_modes", ()):
+        return basis
+
+    from csf.cuf.expansions.lagrangeL9_hierarchical import HierarchicalL9Basis
+
+    mode_column = {mode: master.base_size + k
+                   for k, mode in enumerate(master.enrichment_modes)}
+    if len(mode_column) != len(master.enrichment_modes):
+        raise ValueError("Duplicate hierarchical modes in the LE catalogue")
+    base_columns = tuple(range(master.base_size))
+    master_orders = {name: p for _, name, p in master.domain_orders if p > 2}
+    local_cache = {}
+    rows = list(basis.node_basis_indices)
+    nodes = list(basis._nodes)
+    for i, name in enumerate(names):
+        spec = specs[name]
+        if spec["family"] != "LE":
+            continue
+        orders = {k: p for k, p in spec["polygon_orders"].items() if p > 2}
+        if not orders:
+            continue  # The legacy constructor already selected the L9 prefix.
+        if name not in local_cache:
+            local = (master if orders == master_orders else
+                     HierarchicalL9Basis(master._base, section_provider, orders))
+            columns = base_columns + tuple(
+                mode_column[mode] for mode in local.enrichment_modes)
+            if len(columns) != local.size:
+                raise ValueError("Local LE catalogue and index map disagree")
+            local_cache[name] = (local, columns)
+        local, columns = local_cache[name]
+        full_row = rows[i]
+        if len(full_row) != master.size:
+            raise ValueError("Expected complete LE row before selecting its subset")
+        rows[i] = tuple(full_row[k] for k in columns)
+        nodes[i] = local
+    basis.node_basis_indices = tuple(rows)
+    basis._nodes = tuple(nodes)
+    return basis
+
+
 def build(*, order, section_provider, continuous_section_field, options):
-    labels, polygon_orders = resolve_basis_options(order, options)
+    expansions = options.get("expansions", {})
+    declared = (isinstance(expansions, dict) and
+                any(isinstance(spec, dict) and "family" in spec
+                    for spec in expansions.values()))
+    if declared:
+        labels, polygon_orders, names, specs = resolve_declared_basis_options(order, options)
+    else:
+        labels, polygon_orders = resolve_basis_options(order, options)
     bases = {}
 
     # Preserve the built-in TE-first, LE-second catalogue convention.
@@ -205,10 +339,13 @@ def build(*, order, section_provider, continuous_section_field, options):
 
     # For pure TE, NodalBasis uses its existing native physical-power exporter.
     # Without added modes, pure LE and mixed cases use its unchanged v4 path.
-    return NodalMixedBasis(
+    basis = NodalMixedBasis(
         labels, bases, order,
         section_provider=section_provider,
     )
+    if declared:
+        apply_declared_le_subsets(basis, names, specs, section_provider)
+    return basis
 
 def section_gauss_minimum(basis):
     # Preserve the original minimum for all un-enriched configurations.

@@ -190,6 +190,17 @@ class DoubleClampedPointLoadProblem:
             for component, value in components.items()
         }
 
+    physical_load_definition = "concentrated_point_force"
+
+    def physical_point_loads(self, *, section_provider, x0, x1):
+        """Physical coordinates and force components, in the model's native units."""
+        del section_provider
+        return ({"point": (x0 + self.x_fraction * (x1 - x0), self.y, self.z),
+                 "force": tuple(self.components.get(c, 0.0) for c in ("x", "y", "z"))},)
+
+    def physical_boundary_condition(self):
+        return {"kind": "full_section_clamp", "locations": ("start", "end")}
+
     def build_load_vector(
         self,
         *,
