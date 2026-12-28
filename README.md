@@ -82,6 +82,17 @@ csf-actions t_noprismatic_csf.yaml action.yaml   # inspect the non-prismatic T-s
 cd ../cases
 csf-cuf bending_halfwave_legendre_N08.yaml       # run a CUF bending analysis
 ```
+---
+
+## CSF-CUF Benchmarks and Applications
+
+A dedicated repository provides reproducible benchmarks, validation studies, and advanced applications of the CSF-CUF framework, including variable geometry, variable materials, node-dependent kinematics, and localized volumetric enrichment.
+
+The repository is intended both as a validation resource and as a starting point for further research in refined structural modelling.
+
+**[Explore the CSF-CUF Benchmarks repository](https://github.com/giovanniboscu/csf-cuf-benchmarks)**
+
+---
 
 ---
 
