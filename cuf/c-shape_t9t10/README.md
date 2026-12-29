@@ -93,7 +93,14 @@ The detailed technical document traces the node-dependent approximation in Equat
 
 ### Figure 9 · Where do the models differ?
 
-Compare four models over the entire span. Start with the displacement curves, then inspect the sharp stress peak at B and the smaller variations near the transition regions. An optional overlay adds the digitized ABAQUS trace from the paper.
+Compare four models over the entire span. Start with the displacement curves, then inspect the sharp stress peak at B and the smaller variations near the transition regions. 
+
+The four CSF–CUF models are compared with the converged three-dimensional
+OpenSees H20 solution developed in the
+[CSF–CUF benchmarks repository](https://github.com/giovanniboscu/csf-cuf-benchmarks/tree/main/C-Shape_local_volumetric_enrichment).
+The numerical reference is obtained directly from the finite element
+solution.
+
 
 **[Reproduce Figure 9 - Four displacement and stress profiles](docs/Fig9.md)**
 
