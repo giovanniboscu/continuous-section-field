@@ -143,15 +143,13 @@ The complete numerical procedure for reproducing the 26
 configurations is documented in the
 [Figure 10 reproducibility guide](Fig10.md).
 
-To regenerate the Table 1 images from the computed results,
-run the following commands from `cuf/c-shape_t9t10`:
+
+To generate the Table 1 images from the existing
+`Table1_comparison.csv`, run the following command
+from `cuf/c-shape_t9t10`:
 
 ```bash
-(
-  cd Fig10
-  python generate_fig10.py
-  python generate_table1_webp.py
-)
+(cd Fig10 && python generate_table1_webp.py)
 ```
 
 The resulting images are saved in `Fig10/output/Fig10/`.
