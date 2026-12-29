@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project.urls]
@@ -11,8 +11,10 @@ name = "csfpy"
 version = "0.4.0"
 description = "An Analytical Engine for Non-Prismatic Structural Members"
 readme = "README.md"
+authors = [{ name = "Giovanni Boscu" }]
 license = "GPL-3.0-only"
-requires-python = ">=3.8"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
 keywords = ["structural-mechanics", "analytical-engine", "non-prismatic-beams", "civil-engineering"]
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -25,7 +27,7 @@ dependencies = [
     "matplotlib",
     "PyYAML>=6.0",
     "openseespy",
-    "scipy>=1.15,<1.16"   
+    "scipy>=1.15,<1.16"
 ]
 
 
