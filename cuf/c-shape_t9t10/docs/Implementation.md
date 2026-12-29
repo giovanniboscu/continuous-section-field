@@ -1,5 +1,3 @@
-# DRAFT
-
 # Node-dependent kinematics in CSF–CUF
 
 [Back to the benchmark](../README.md) · [Figure 9](Fig9.md) · [Figure 10](Fig10.md)
