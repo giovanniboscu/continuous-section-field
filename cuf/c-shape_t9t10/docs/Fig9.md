@@ -91,6 +91,20 @@ Each profile has 67 data rows. The 34th sample (index 33) is at x = 0.5 m. Use t
 | LE9_TE7 | 29 / 38 | 10,629 | −3.205673 | 219.000845 |
 | LE5_TE8 | 17 / 50 | 10,575 | −2.938077 | 219.933326 |
 
+### Comparison with the independent 3D reference
+
+| Quantity at point B | CSF-CUF LE | OpenSees H20 | Relative difference in magnitude |
+|---|---:|---:|---:|
+| Vertical displacement (mm) | -3.325693 | -3.430925 | -3.07% |
+| Axial stress (MPa) | 218.018389 | 248.012733 | -12.09% |
+
+Agreement with the published CUF results does not imply
+agreement with the independent three-dimensional reference
+solution. The differences reported above distinguish
+the reproduction of the published CUF models from their
+numerical assessment against the converged OpenSees H20 solution.
+
+
 These samples agree with Table 1 at its printed precision for all four models. The stress axis uses units of 100 MPa, so 218.018 MPa plots at 2.18018. For a quick check, print the header and midpoint from each CSV.
 
 ```bash
