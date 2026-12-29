@@ -5,7 +5,7 @@
 ## Numerical reproducibility
 
 - [Figure 9 - Displacement and axial stress distributions](https://github.com/giovanniboscu/continuous-section-field/blob/main/cuf/c-shape_t9t10/docs/Fig9.md)
-- [CSF–CUF implementation details](docs/Implementation.md)
+- [CSF–CUF implementation details](https://github.com/giovanniboscu/continuous-section-field/blob/main/cuf/c-shape_t9t10/docs/Implementation.md)
 
 
 
