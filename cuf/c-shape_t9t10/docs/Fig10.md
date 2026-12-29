@@ -5,7 +5,6 @@
 ## Numerical reproducibility
 
 - [Figure 9 - Displacement and axial stress distributions](docs/Fig9.md)
-- [Figure 10 - Accuracy versus degrees of freedom](docs/Fig10.md)
 - [CSF–CUF implementation details](docs/Implementation.md)
 
 # Figure 10 · Accuracy versus degrees of freedom
