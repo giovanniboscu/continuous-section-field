@@ -102,6 +102,48 @@ done
 
 **What to look for.** LE5_TE8 tracks the central stress peak within 1% of full LE while its displacement magnitude is about 11.7% smaller. Compare the smaller stress dips away from midspan as well. A match at B alone leaves most of the curve untested.
 
+### 3.1 Complete reproduction of Table 1
+
+The comparison at point B is extended to all 26 CUF configurations
+reported in Table 1 of Carrera, Zappino and Li (2018), including
+uniform Lagrange expansions, uniform Taylor expansions and
+node-dependent combinations of both.
+
+The following table compares the published results with those
+obtained independently using CSF-CUF. The original model
+designations, units and numerical precision are preserved.
+
+![Table 1 - Published results and CSF-CUF reproduction](images/Table1_comparison.webp)
+
+Differences at the published numerical precision are highlighted
+in orange.
+
+- **25 out of 26** vertical displacements agree at the published precision.
+- **24 out of 26** axial stresses agree at the published precision.
+- **25 out of 26** displacement DOF counts coincide exactly.
+
+The maximum absolute relative differences are **0.03003%**
+for vertical displacement and **0.06886%** for axial stress.
+
+For the LE13_TE5 configuration, the nodal distribution of
+41 LE9 nodes and 26 TE5 nodes gives
+
+$$
+N_{\mathrm{DOF}} = 3(41 \times 75 + 26 \times 21) = 10\,863
+$$
+
+compared with 10,963 reported in the original publication.
+Both displacement and axial stress agree at the published precision.
+
+The converged OpenSees H20 reference model (NX118 T5 S50)
+contains 38,940 quadratic solid elements, 182,263 nodes and
+546,789 displacement degrees of freedom.
+
+The complete numerical procedure for reproducing the 26
+configurations is documented in the
+[Figure 10 reproducibility guide](Fig10.md).
+
+
 ## 4. Additional results from the standard CSF–CUF post-processor
 
 The following plots illustrate the fields available from the computed displacement solution using the standard CSF–CUF post-processing tool, `plot_strain_stress_boundary_v10.py`. They are generated from the numerical solution, independently of the published reference curves; they are not excerpts from the article.
