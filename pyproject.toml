@@ -8,7 +8,7 @@ Repository = "https://github.com/giovanniboscu/continuous-section-field"
 
 [project]
 name = "csfpy"
-version = "0.3.0"
+version = "0.4.0"
 description = "An Analytical Engine for Non-Prismatic Structural Members"
 readme = "README.md"
 license = "GPL-3.0-only"
