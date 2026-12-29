@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.4.0 — 2026-12-29
+## v0.4.0 - 2026-12-29
 
 ### CSF-CUF: node-dependent kinematics and local volumetric enrichment
 
