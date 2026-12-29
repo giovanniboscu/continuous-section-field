@@ -10,7 +10,7 @@
 
 Start with the full LE model. Then shorten the region that uses LE9 and change the Taylor order outside it. The upper panel shows the deflection along the edge. The lower panel shows how sharply axial stress rises beneath the load.
 
-![Computed edge profiles for four CSF–CUF models compared with the converged OpenSees H20 solution](images/Fig9.png)
+![Computed edge profiles for four CSF–CUF models compared with the converged OpenSees H20 solution](images/Fig9_CSF_CUF.png)
 
 The coloured curves come from four CSF–CUF runs. The black curve represents the converged three-dimensional finite element reference computed with OpenSees using quadratic H20 solid elements (NX118 T5 S50). The reference solution and its convergence study are documented in the [CSF–CUF benchmarks repository](https://github.com/giovanniboscu/csf-cuf-benchmarks/tree/main/C-Shape_local_volumetric_enrichment). The numerical reference profiles are included in this benchmark; no OpenSees installation is required to reproduce the comparison.
 
