@@ -1,16 +1,37 @@
 # Changelog
 
-## v0.3.1
+## v0.4.0 — 2026-12-29
 
-* Significantly improved CSF-CUF computational performance through optimized sectional integration and element assembly.
-* Introduced compiled basis-factor evaluation and batched sectional coefficient computation.
-* Reduced redundant polynomial evaluations and coefficient lookups during stiffness matrix assembly.
-* Optimized Lagrange L9 and Scaled Lagrange transverse expansion evaluations.
-* Preserved the mathematical formulation, numerical integration schemes, and discretization settings.
-* Verified bitwise-identical stiffness matrices, right-hand-side vectors, and numerical solutions across regression benchmarks.
-* Extended FEM3D post-processing to support native OpenSees stdBrick Gauss-point stresses and exported material sampling centroids.
-* Verified numerical and performance reproducibility through a fresh GitHub clone and an independent Python environment.
-* Validated the optimized solver against FEM3D, demonstrating a substantial computational performance improvement for the variable-section I-shaped cantilever benchmark.
+### CSF-CUF: node-dependent kinematics and local volumetric enrichment
+
+* Added the `nodal_te_le9` and `nodal_mixed` transverse expansion plugins for assigning different kinematic approximation spaces to longitudinal nodes, including Taylor expansions of different orders and Lagrange L9 expansions.
+* Introduced the `lagrangeL9_hierarchical` plugin for selective enrichment of named CSF polygons with hierarchical interior modes that vanish on polygon boundaries, preserving the existing L9 interface traces and global numbering.
+* Added YAML support for freely named TE and LE expansion definitions and their assignment to groups of longitudinal nodes. Independent polygon selections and enrichment orders can be combined with different longitudinal supports to achieve localized three-dimensional kinematic enrichment.
+* Extended the global DOF layout, elemental block assembly, load and constraint evaluation, displacement recovery, and compiled-field export to respect node-specific subsets of a shared transverse basis catalogue.
+* Mixed LE and hierarchical L9 enrichment currently require prismatic geometry; standard CSF-CUF variable-geometry and variable-material analyses remain available.
+
+### Longitudinal approximation and numerical performance
+
+* Added the `navier_nodal` trigonometric C0 longitudinal finite-element basis, which exactly represents the first Navier sine and cosine harmonics for element order >= 2, together with basis-specific quadrature recommendations and harmonic checkpoint support.
+* Optimized sectional integration and element assembly through compiled basis-factor evaluation, batched sectional coefficient computation, cached Lagrange L9 geometry and derivative evaluations, optimized Scaled Lagrange evaluation, and reduced redundant polynomial and coefficient evaluations.
+* Optimized CUF block assembly for uniform and node-dependent kinematics, with selectable auto, classic and block assembly modes.
+* Improved augmented-system solver diagnostics and Windows available-memory detection for solver selection.
+* Changed longitudinal quadrature selection to use the explicitly declared material polynomial degree rather than infer it from sampled constitutive matrices; when unspecified, a warning is emitted and exact integration of material variation is not guaranteed.
+
+### Material consistency, problem definition, and post-processing
+
+* Strengthened isotropic constitutive validation: when Poisson coupling is specified, E, G and nu must be physically admissible and mutually consistent (relative tolerance 1e-10 for G = E / [2(1 + nu)]). No supplied material modulus is silently changed.
+* Added problem adapters for transversely supported half-wave bending and torsion, uniform multisurface loading, and uniform top-edge torsion.
+* Added declarative composite problem configuration, physical point-load and full-section clamp descriptors, displacement reporting, and Carrera-style benchmark post-processing.
+* Extended NPZ checkpoint export and evaluation for nodal, pure Taylor, locally enriched, and harmonic longitudinal fields, including fixed-section displacement-gradient evaluation.
+* Expanded strain/stress boundary and perimeter post-processing, including native OpenSees H8 Gauss-point stresses, material sampling centroids, H20 reference overlays, and material-side field recovery.
+* Added a tool to check one-sided displacement and traction compatibility across CSF polygon interfaces.
+* Removed obsolete internal solver and case implementations (`case_pre.py`, `element_old.py`, `element_pre.py`, and `engine_pre.py`).
+
+### Packaging
+
+* Retained Python >= 3.10 and SciPy >= 1.15, < 1.16, together with the existing command-line entry points and optional `examples`, `sp` and `pardiso` dependency groups.
+* Restored the published package's author and license-file metadata and the setuptools minimum required for SPDX license metadata.
 
 ## v0.3.0
 
