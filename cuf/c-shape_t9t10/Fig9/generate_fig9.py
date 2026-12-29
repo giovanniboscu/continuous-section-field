@@ -83,13 +83,9 @@ def plot(data, out, full):
     for j in (0, 1):
         ax = fig.add_axes([.138, .621 if not j else .178, .796, .342])
         if full:
-            filename = "abaqus_stress.csv" if j else "abaqus_w.csv"
+            filename = "opensees_stress.csv" if j else "opensees_w.csv"
             x, v = np.loadtxt(ROOT / "fig9" / filename, delimiter=",", skiprows=1).T
-            if j:
-                # Leave gaps where the published ABAQUS trace is obscured.
-                jumps = np.where(np.diff(x) > .012)[0] + 1
-                x, v = np.insert(x, jumps, np.nan), np.insert(v, jumps, np.nan)
-            ax.plot(x, v/(100 if j else 1), color="black", lw=.72, label="ABAQUS")
+            ax.plot(x, v/(100 if j else 1), color="black", lw=.72, label="OpenSees H20")
         for tag, label, col, marker, style in STYLES:
             x, w, left, right = data[tag].T
             size = (4.2 if marker == "o" else 3.2) if j else (2.65 if marker == "^" else 2.2)
@@ -116,7 +112,7 @@ def plot(data, out, full):
     fig.text(.5, .065, "Figure 9.  Vertical displacement and axial stress along the free edge of the C-section beam.",
              ha="center", fontfamily="DejaVu Serif", fontsize=8.5)
     note = ("All four CSF–CUF curves use the supplied results at 67 longitudinal nodes per model.\n"
-            "ABAQUS digitized from Carrera, Zappino & Li, Fig. 9. Shared nodes use the left stress limit."
+            "OpenSees FEM3D H20 converged reference (S50). Shared nodes use the left stress limit."
             if full else "Four CSF–CUF profiles, each evaluated at 67 longitudinal nodes. Shared nodes use the left stress limit.")
     fig.text(.5, .033, note, ha="center", va="center", fontsize=7.6, color="#444444")
     name = "Fig9_CSF_CUF" if full else "Fig9_CSF_CUF_solo_CUF"
@@ -129,7 +125,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, nargs="?", default=ROOT/"output")
     parser.add_argument("--out", type=Path, default=ROOT/"output"/"Fig9")
-    parser.add_argument("--cuf-only", action="store_true", help="Skip the ABAQUS overlay")
+    parser.add_argument("--cuf-only", action="store_true", help="Skip the OpenSees overlay")
     args = parser.parse_args()
     data = read_profiles(args.source)
     args.out.mkdir(exist_ok=True, parents=True)
