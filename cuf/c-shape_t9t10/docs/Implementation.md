@@ -114,6 +114,12 @@ The core discovers the registered name through `core/basis_plugins.py`. In the c
 ## 4. How the transition works
 
 The longitudinal discretization uses `LagrangeLongitudinalBasis` in `longitudinal_expansions/lagrange.py` and the mesh in `solver/longitudinal.py`. With cubic elements the local reference coordinates are $(-1,-1/3,1/3,1)$. There are 22 elements and 67 global nodes, with shared endpoint indices.
+The longitudinal mesh is reconstructed using three symmetric regions
+of 0.4 m, 0.2 m and 0.4 m, discretized into 7, 8 and 7 B4 elements,
+respectively. This interpretation is consistent with the total beam
+length of 1 m and the longitudinal coordinate range shown in Figure 9
+of the reference publication.
+
 
 The cardinal property is
 
