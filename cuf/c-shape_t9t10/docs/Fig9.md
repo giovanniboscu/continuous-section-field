@@ -1,5 +1,3 @@
-
-
 [Overview](../README.md) · [Figure 10](Fig10.md)
 
 ## Numerical reproducibility
@@ -12,9 +10,9 @@
 
 Start with the full LE model. Then shorten the region that uses LE9 and change the Taylor order outside it. The upper panel shows the deflection along the edge. The lower panel shows how sharply axial stress rises beneath the load.
 
-![Computed edge profiles for four CSF–CUF models with the digitized ABAQUS trace](images/Fig9.png)
+![Computed edge profiles for four CSF–CUF models compared with the converged OpenSees H20 solution](images/Fig9.png)
 
-The coloured curves come from four CSF–CUF runs. The black ABAQUS line is a digitized reference from the published figure. Gaps in the stress trace mark obscured sections. The reproduction requires no ABAQUS installation.
+The coloured curves come from four CSF–CUF runs. The black curve represents the converged three-dimensional finite element reference computed with OpenSees using quadratic H20 solid elements (NX118 T5 S50). The reference solution and its convergence study are documented in the [CSF–CUF benchmarks repository](https://github.com/giovanniboscu/csf-cuf-benchmarks/tree/main/C-Shape_local_volumetric_enrichment). The numerical reference profiles are included in this benchmark; no OpenSees installation is required to reproduce the comparison.
 
 ## Before you start
 
@@ -58,15 +56,22 @@ python generate_fig9.py --cuf-only
 
 Each case writes `Fig9/output/Fig9_<tag>/profile.csv`. The generator creates `Fig9_CSF_CUF_solo_CUF.png`, its PDF counterpart and `Table1_Fig9.csv` in `Fig9/output/Fig9/`.
 
-## 2. Add the published trace if available
+## 2. Compare with the converged OpenSees FEM3D solution
 
-With `Fig9/fig9/abaqus_w.csv` and `Fig9/fig9/abaqus_stress.csv` present, run the following command. The lower-case directory name matters on Linux.
+The numerical reference files are:
+
+- `Fig9/fig9/opensees_w.csv`
+- `Fig9/fig9/opensees_stress.csv`
+
+Both profiles contain 1,220 numerical samples over the full beam span. The axial stress profile uses the left-hand element trace at shared nodes. The lower-case directory name matters on Linux.
+
+From `cuf/c-shape_t9t10`, run:
 
 ```bash
 (cd Fig9 && python generate_fig9.py)
 ```
 
-This also writes `Fig9_CSF_CUF.png` and `Fig9_CSF_CUF.pdf`. The overlay uses only the plotting inputs. The Table 1 check uses the calculated midpoint values.
+This also writes `Fig9_CSF_CUF.png` and `Fig9_CSF_CUF.pdf` in `Fig9/output/Fig9/`. The OpenSees overlay uses only the plotting inputs. The Table 1 check uses the calculated midpoint values and the original published numerical reference values.
 
 ## 3. Check point B
 
