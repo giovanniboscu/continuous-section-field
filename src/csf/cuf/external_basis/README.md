@@ -1,7 +1,5 @@
 # CSF-CUF: External Transverse Basis - v1
 
-Version: 2026-09-29
-
 This extension concerns only the **`cuf.basis`** key in the YAML case configuration.
 
 It adds an alternative to internal basis names: the path to an external Python file.
