@@ -1,5 +1,8 @@
-# Version: CSF-CUF plot_strain_stress_boundary v14.8.3 - zero-based polygon IDs in longitudinal/perimeter plot titles only; calculations and exports unchanged.
-# Revision-ID: 3bd9380b-6c81-434b-8839-7f4f98b41d1f
+# Version: CSF-CUF plot_strain_stress_boundary v14.9.0 - opt-in physical longitudinal line.
+# Revision-ID: 4a9d64b9-35da-44fb-b0ad-3feaa3150f8a
+# v14.9.0: Add CUF-only fixed-y,z longitudinal line; native field/material evaluation.
+# Existing workflows, output schemas and numerical algorithms remain unchanged.
+# Based on v14.8.3 (Revision-ID: 3bd9380b-6c81-434b-8839-7f4f98b41d1f).
 # v14.8.3 (2026-12-19): Display the user-facing polygon ID in longitudinal
 # boundary and transverse perimeter titles. Internal indices and exports unchanged.
 # v14.8.2 (2026-12-19): Draw unselected polygon outlines and show the full
@@ -3972,17 +3975,173 @@ def run_transverse_mode(args, checkpoints: list[Path], output_root: Path):
         print(f"[transverse] output directory: {case_output_dir}", flush=True)
 
 
+def _validate_longitudinal_line_arguments(args):
+    """Validate only the new opt-in workflow; leave existing modes untouched."""
+    coordinates = (args.line_y, args.line_z)
+    if not args.longitudinal_line:
+        if any(value is not None for value in coordinates):
+            raise ValueError("--line-y and --line-z require --longitudinal-line")
+        return
+    if any(value is None or not math.isfinite(value) for value in coordinates):
+        raise ValueError("--longitudinal-line requires finite --line-y and --line-z")
+    if (args.transverse_x is not None or args.inward_offset is not None
+            or args.fem3d is not None or args.fem_stress_from_csf
+            or args.fem_stress_from_element or args.stress_mode not in ("auto", "boundary")
+            or args.vertices != "all" or args.gauss_sampling != "plot"):
+        raise ValueError("Longitudinal line mode is CUF-only and cannot be combined with "
+                         "transverse, inward, vertex-selection or FEM/Gauss workflows")
+
+
+def _longitudinal_line_fields(field, bridge, points, *, y, z, polygon_ids=None):
+    """Evaluate the physical line (x,y,z), with constant transverse coordinates.
+
+    Check each station against evaluated CSF material domains, including holes.
+    Ambiguous material-side derivatives require explicit polygon selection.
+    No geometry extrapolation, interpolation or constitutive averaging.
+    """
+    y, z = float(y), float(z)
+    if points < 2 or not (math.isfinite(y) and math.isfinite(z)):
+        raise ValueError("Line requires finite coordinates and at least two stations")
+    start, end = map(float, bridge.longitudinal_domain())
+    if not (math.isfinite(start) and math.isfinite(end) and start < end):
+        raise ValueError("Invalid CSF longitudinal interval")
+    scale = max(1.0, abs(start), abs(end))
+    if not np.allclose((field.x_start, field.x_end), (start, end), rtol=0.0,
+                       atol=64 * np.finfo(float).eps * scale):
+        raise ValueError("CUF checkpoint and CSF longitudinal intervals differ")
+
+    xs = np.linspace(start, end, points)
+    lookups = validate_checkpoint_domain_lookups(field, bridge.field, xs)
+    point = np.array([[y, z]], dtype=float)
+    selected = None if polygon_ids is None else set(polygon_ids)
+    rows = []
+    for x in map(float, xs):
+        section = bridge.field.section(x)
+        polygons = tuple(section.polygons)
+        weights = _section_absolute_weights(section)
+        domains = tuple(bridge.section_provider.domains(x))
+        by_id = {int(domain.domain_id): domain for domain in domains}
+        if len(domains) != len(polygons) or set(by_id) != set(range(1, len(polygons) + 1)):
+            raise ValueError(f"Inconsistent CSF material domains at x={x:g}")
+        if selected is not None and not selected.issubset(range(len(polygons))):
+            raise ValueError(f"Unknown zero-based polygon ID at x={x:g}")
+
+        candidates = []
+        for pi, (polygon, weight) in enumerate(zip(polygons, weights), 1):
+            domain = by_id[pi]
+            vertices = np.asarray([(v.x, v.y) for v in polygon.vertices], dtype=float)
+            if not np.array_equal(vertices, np.asarray(domain.vertices, dtype=float)):
+                raise ValueError(f"CSF section/domain provider geometry differs for polygon {pi}")
+            if weight == 0.0:
+                continue
+            exterior, _, _, tol = _validated_perimeter_ring(vertices, label=f"CSF domain {pi}")
+            outer = int(_perimeter_locations(point, exterior, tol)[0])
+            if outer < 0:
+                continue
+            children = tuple(_validated_perimeter_ring(child, label=f"CSF child of {pi}")
+                             for child in domain.excluded_vertices)
+            inner = [int(_perimeter_locations(point, child[0], child[3])[0])
+                     for child in children]
+            if any(location > 0 for location in inner):
+                continue
+            # At an excluded-child boundary, retain the parent trace only
+            # if material exists next to that boundary; otherwise fail safely.
+            if 0 in inner and outer == 0:
+                raise ValueError(f"Unresolved coincident parent/child boundary at ({x:g}, {y:g}, {z:g})")
+            if selected is None or pi - 1 in selected:
+                candidates.append(pi)
+        if not candidates:
+            raise ValueError(f"Line point ({x:g}, {y:g}, {z:g}) lies outside selected material")
+        if len(candidates) != 1:
+            raise ValueError(f"Ambiguous material side at ({x:g}, {y:g}, {z:g}); "
+                             f"select one zero-based --polygon-ids from {[pi-1 for pi in candidates]}")
+        pi = candidates[0]
+        u, eps, sigma = _evaluate_cuf_state(field, bridge.constitutive_provider,
+                                             lookups[x], pi, x, y, z)
+        rows.append(dict(point="longitudinal_line", polygon_index=pi,
+                         polygon_name=str(polygons[pi-1].name), vertex_index=-1,
+                         vertex_aliases="", x=x, x_over_L=(x-start)/(end-start),
+                         y=y, z=z, displacement=u, strain=eps, stress=sigma))
+    return rows
+
+
+def _save_longitudinal_line_plot(rows, curve, directory, dpi, *, render=True, figure_csv=True):
+    """Use physical x, and never connect samples across a material-side change."""
+    name, index, kind, ylabel, title = curve
+    path = directory / f"{name}_along_line.png"
+    if figure_csv:
+        save_curve_figure_csv(("longitudinal_line",), rows, curve, path)
+    if not render:
+        return
+    fig, ax = plt.subplots(figsize=(7.0, 4.2), constrained_layout=True)
+    # Split into contiguous runs of equal polygon identity, so derivatives
+    # from different material sides are not joined by invented values.
+    cuts = [0] + [i for i in range(1, len(rows))
+                  if rows[i]["polygon_index"] != rows[i-1]["polygon_index"]] + [len(rows)]
+    plotted = set()
+    for a, b in zip(cuts[:-1], cuts[1:]):
+        pi = rows[a]["polygon_index"]
+        ax.plot([row["x"] for row in rows[a:b]], [row[kind][index] for row in rows[a:b]],
+                color=f"C{(pi-1) % 10}", marker="." if b-a == 1 else None,
+                label=f"CSF-CUF, polygon ID {pi-1}" if pi not in plotted else None)
+        plotted.add(pi)
+    ax.set_xlabel("x [model units]")
+    ax.set_ylabel(ylabel)
+    ax.set_title(f"{title} at y={rows[0]['y']:g}, z={rows[0]['z']:g}")
+    ax.grid(True, alpha=0.3)
+    ax.legend(loc="best")
+    fig.savefig(path, dpi=dpi)
+    plt.close(fig)
+
+
+def run_longitudinal_line_mode(args, checkpoints, output_root):
+    """Dedicated output leaf; never overwrite existing boundary/map/perimeter files."""
+    from csf.cuf.csf_bridge import CSFCUFModelBridge
+    from csf.cuf.solver.compiled_field import CompiledDisplacementField
+
+    bridge = CSFCUFModelBridge.from_yaml(args.csf_yaml)
+    for checkpoint in checkpoints:
+        field = CompiledDisplacementField.load(checkpoint)
+        rows = _longitudinal_line_fields(field, bridge, args.points,
+                                         y=args.line_y, z=args.line_z,
+                                         polygon_ids=args.polygon_ids)
+        tag = f"longitudinal_line_y_{args.line_y!r}_z_{args.line_z!r}"
+        if args.polygon_ids is not None:
+            tag += "_polygons_" + "_".join(map(str, sorted(set(args.polygon_ids))))
+        directory = output_root / checkpoint_output_name(checkpoint) / tag
+        directory.mkdir(parents=True, exist_ok=True)
+        save_npz(directory / "sampled_longitudinal_line_fields.npz", rows)
+        save_csv(directory / "sampled_longitudinal_line_fields.csv", rows)
+        if args.csv is not None:
+            target = args.csv.expanduser().resolve()
+            if len(checkpoints) != 1 or target.suffix.lower() != ".csv":
+                target = target / f"{checkpoint_output_name(checkpoint)}.csv"
+            save_csv(target, rows)
+        for curve in CURVES:
+            _save_longitudinal_line_plot(rows, curve, directory, args.dpi,
+                                         render=not args.no_plots,
+                                         figure_csv=not args.no_figure_csv)
+        print(f"[ok] longitudinal line: {len(rows)} stations; {directory}", flush=True)
+
+
 def build_parser():
     """Describe all supported workflows without loading any model for --help."""
     parser = argparse.ArgumentParser(
         description=(
-            "CSF-CUF field postprocessor v14.8.0\n"
+            "CSF-CUF field postprocessor v14.9.0\n"
             "Evaluate existing CUF checkpoints; optionally compare native FEM3D H8/H20 fields.\n"
-            "Choose longitudinal traces, section maps, polygon perimeters or pointwise shear profiles.\n"
+            "Choose longitudinal traces/lines, section maps, polygon perimeters or pointwise shear profiles.\n"
             "Geometry comes from CSF APIs at the requested x, never from direct YAML parsing."
         ),
         epilog="""WORKFLOW SELECTION
-  No --transverse-x:
+  --longitudinal-line --line-y Y --line-z Z:
+    CUF-only fixed physical (y,z) line over the full longitudinal interval.
+    --points sets the number of stations. All 15 components are evaluated directly.
+    Every sample must belong to a material domain; ambiguous sides require
+    --polygon-ids. No extrapolation or averaging. No FEM overlay in this mode.
+    Automatic combined CSV/NPZ, 15 plots using physical x, and figure CSVs
+    in a dedicated longitudinal_line_y_..._z_... output directory.
+  Neither --transverse-x nor --longitudinal-line:
     Longitudinal boundary/inward traces and/or native Gauss comparison, as selected
     by --stress-mode. Boundary: 3 displacement, 6 strain and 6 stress components.
   --transverse-x X:
@@ -4177,13 +4336,20 @@ For installed modules, replace 'python <script>.py' with
                                help="Add an inward polygon at positive finite NORMAL EDGE distance D in native section units, keeping boundary results. Requires either perimeter flag. Different from longitudinal --inward-offset.")
     sampling = parser.add_argument_group("longitudinal boundary and targeted Gauss sampling")
     sampling.add_argument("--points", type=int, default=201, metavar="N",
-                          help="N >= 2, default: 201. Boundary: longitudinal stations including endpoints; Gauss plot: target stations snapped to actual Gauss x planes. Does not control perimeters.")
+                          help="N >= 2, default: 201. Boundary/line: longitudinal stations including endpoints; Gauss plot: target stations snapped to actual Gauss x planes. Does not control perimeters.")
     sampling.add_argument("--polygon-ids", type=int, nargs="+", default=None, metavar="ID",
                           help="Process only these zero-based CSF polygon positions (e.g. 0 3 7). Omit for all. Existing output polygon_index/domain_id conventions are unchanged (one-based).")
     sampling.add_argument("--vertices", choices=("unique", "all"), default="all",
                           help="all (default) retains polygon-side vertex identities; unique merges coincident longitudinal/Gauss traces (not recommended at material interfaces). Perimeters always retain every polygon identity.")
     sampling.add_argument("--inward-offset", type=float, default=None, metavar="D",
                           help="Longitudinal boundary/both only: also sample D > 0 along each vertex's internal bisector, in native section units. Keeps boundary results. Incompatible with --transverse-x and Gauss-only mode.")
+    line_args = parser.add_argument_group("fixed physical longitudinal line (CUF only)")
+    line_args.add_argument("--longitudinal-line", action="store_true",
+                           help="Sample all displacement, strain and stress components along x at constant physical y,z. Separate output workflow.")
+    line_args.add_argument("--line-y", type=float, default=None, metavar="Y",
+                           help="Fixed physical transverse y in solver coordinates; required for line mode.")
+    line_args.add_argument("--line-z", type=float, default=None, metavar="Z",
+                           help="Fixed physical transverse z in solver coordinates; required for line mode.")
     outputs = parser.add_argument_group("outputs and rendering")
     outputs.add_argument("--output-dir", type=Path, default=Path("strain_stress_boundary"), metavar="DIR",
                          help="Root for per-checkpoint outputs; default: ./strain_stress_boundary. Perimeters live under transverse_x_<X>/perimeter/{boundary,inward_<D>}. Existing unrelated files are not removed.")
@@ -4226,13 +4392,18 @@ def main():
     args = build_parser().parse_args()
     _validate_transverse_perimeter_arguments(args)
     _validate_transverse_shear_arguments(args)
-    print(f"[visualizer] v14.8.3 + zero-based boundary/perimeter titles + full-section outlines on filtered maps + zero-based polygon selection + H20 overlay + OpenSees native NPZ + pointwise shear height: {Path(__file__).resolve()}", flush=True)
+    _validate_longitudinal_line_arguments(args)
+    print(f"[visualizer] v14.9.0 + fixed physical longitudinal line + zero-based boundary/perimeter titles + full-section outlines on filtered maps + zero-based polygon selection + H20 overlay + OpenSees native NPZ + pointwise shear height: {Path(__file__).resolve()}", flush=True)
     if args.max_vertices_per_plot < 1 or args.dpi < 1 or args.points < 2:
         raise ValueError("--points must be >=2 and --dpi / --max-vertices-per-plot >=1")
     if args.inward_offset is not None and (not math.isfinite(args.inward_offset) or args.inward_offset <= 0):
         raise ValueError("--inward-offset requires a strictly positive finite distance")
     if (args.fem_stress_from_csf or args.fem_stress_from_element) and args.fem3d is None:
         raise ValueError("--fem-stress-from-* requires --fem3d")
+    if args.longitudinal_line:
+        checkpoints = discover_checkpoints(args.cuf_output_root, args.checkpoint)
+        run_longitudinal_line_mode(args, checkpoints, args.output_dir.expanduser().resolve())
+        return
     if args.transverse_x is not None:
         checkpoints = discover_checkpoints(args.cuf_output_root, args.checkpoint)
         run_transverse_mode(args, checkpoints, args.output_dir.expanduser().resolve())
