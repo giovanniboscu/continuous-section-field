@@ -437,6 +437,54 @@ class CUFElementMatrixBuilder:
 
         return kinematic_template, definitions
 
+    @staticmethod
+    def _group_reused_sectional_products(
+        sectional, families, longitudinal_data, product_keys
+    ):
+        """Combine consecutive longitudinal products sharing matrices."""
+        pending_matrices = None
+        pending_weights = None
+
+        for x, products, scale in longitudinal_data:
+            matrices = sectional.J_matrices(x, families)
+
+            weights = {
+                key: scale * products[key]
+                for key in product_keys
+            }
+
+            same_matrices = (
+                pending_matrices is not None
+                and len(pending_matrices) == len(matrices)
+                and all(
+                    a is b
+                    for a, b in zip(pending_matrices, matrices)
+                )
+            )
+
+            if same_matrices:
+                with np.errstate(over="ignore", invalid="ignore"):
+                    combined = {
+                        key: pending_weights[key] + weights[key]
+                        for key in product_keys
+                    }
+
+                if all(
+                    np.all(np.isfinite(value))
+                    for value in combined.values()
+                ):
+                    pending_weights = combined
+                    continue
+
+            if pending_matrices is not None:
+                yield pending_matrices, pending_weights
+
+            pending_matrices = matrices
+            pending_weights = weights
+
+        if pending_matrices is not None:
+            yield pending_matrices, pending_weights
+
     def nodal_blocks(self, element, terms):
         """Contract the same nucleus terms with node-specific rows and columns."""
         if len(terms) != element.local_size or any(not len(row) for row in terms):
@@ -463,16 +511,56 @@ class CUFElementMatrixBuilder:
                 pairs[a, b] = ((left, right) if isinstance(left, slice)
                                or isinstance(right, slice) else np.ix_(left, right))
         result = {(a,b): np.zeros((3*len(ids[a]), 3*len(ids[b]))) for a,b in pairs}
-        for x, products, scale in self._longitudinal_product_data(element):
-            matrices = sectional.J_matrices(x, families)
+        from csf.cuf.core.sectional import SectionalCoefficientProvider
+
+        def accumulate(matrices, products, scale=None):
             for (c,d), definitions in blocks:
                 for idx, key in definitions:
                     J = matrices[idx]
+
                     if J is None:
                         continue
-                    weights = scale * products[key]
+
+                    weights = (
+                        products[key] if scale is None
+                        else scale * products[key]
+                    )
+
                     for (a,b), selection in pairs.items():
                         result[a,b][c::3,d::3] += weights[a,b] * J[selection]
+
+        can_group = (
+            getattr(sectional.J_matrices, "__func__", None)
+                is SectionalCoefficientProvider.J_matrices
+            and getattr(
+                getattr(sectional, "_compute_J_matrix_families", None),
+                "__func__",
+                None,
+            ) is SectionalCoefficientProvider._compute_J_matrix_families
+            and not (
+                self.correctionMITC and self.verifyMITCAssembly
+            )
+        )
+
+        longitudinal_data = self._longitudinal_product_data(element)
+
+        if can_group:
+            product_keys = tuple(dict.fromkeys(
+                key
+                for _, definitions in blocks
+                for _, key in definitions
+            ))
+
+            for matrices, weights in self._group_reused_sectional_products(
+                sectional, families, longitudinal_data, product_keys
+            ):
+                accumulate(matrices, weights)
+
+        else:
+            for x, products, scale in longitudinal_data:
+                matrices = sectional.J_matrices(x, families)
+                accumulate(matrices, products, scale)
+
         if (self.correctionMITC and self.verifyMITCAssembly
                 and element.index not in self._verified_mitc_elements):
             # Audit the first local mode at every node, including mixed interfaces.
