@@ -39,6 +39,15 @@ from scipy.linalg import LinAlgWarning, solve as dense_solve
 from scipy.sparse import diags, save_npz
 from scipy.sparse.linalg import MatrixRankWarning, spsolve
 
+from csf.cuf.solver.constraint_elimination import (
+    DirectReductionFailure,
+    _csr_row_ranges,
+    analyze_direct_constraint_support,
+    build_direct_reduced_system,
+    diagnose_direct_solution,
+    factor_direct_constraint_support,
+    solve_direct_reduced_many,
+)
 from csf.cuf.solver.linear_constraint import (
     AugmentedLinearConstraintSystem,
 )
@@ -67,6 +76,8 @@ class AugmentedSparseLinearSolver:
     """
     Direct solution of a generic augmented constraint system.
 
+    Structurally and numerically eligible constraints are eliminated
+    automatically; all other constraints use the historical augmented path.
     The KKT system is assembled and equilibrated in sparse CSR form.  Immediately
     before each requested solve, the solver compares the sparse and dense memory
     requirements with the currently available physical memory.  ``spsolve``
@@ -77,7 +88,7 @@ class AugmentedSparseLinearSolver:
     its residuals.  Residuals are measured and reported descriptively; they are
     not compared with acceptance tolerances.
 
-    Diagnostic v3 writes the exact CSR matrix and RHS before the numerical solve.
+    Diagnostic v3 optionally writes the original augmented system before solving.
     The checkpoint does not modify either object.
     """
 
@@ -291,17 +302,23 @@ class AugmentedSparseLinearSolver:
 
     @staticmethod
     def _write_pre_spsolve_checkpoint(matrix, rhs: np.ndarray) -> None:
-        """Persist the exact matrix and RHS immediately before ``spsolve``."""
-        root_text = os.environ.get("CSF_CUF_KKT_CHECKPOINT_DIR")
-        root = (
-            Path(root_text).expanduser()
-            if root_text
-            else Path.cwd() / "diagnostics" / "kkt_checkpoint"
-        )
+        """Optionally persist the original system without overwriting prior runs."""
+        root_text = os.environ.get(
+            "CSF_CUF_KKT_CHECKPOINT_DIR", ""
+        ).strip()
+
+        if not root_text:
+            return
+
+        from tempfile import mkdtemp
+
+        root = Path(root_text).expanduser().resolve()
         root.mkdir(parents=True, exist_ok=True)
 
-        matrix_path = root / "kkt_matrix.npz"
-        rhs_path = root / "rhs.npy"
+        run_dir = Path(mkdtemp(prefix="run_", dir=root))
+
+        matrix_path = run_dir / "kkt_matrix.npz"
+        rhs_path = run_dir / "rhs.npy"
 
         save_npz(
             matrix_path,
@@ -313,6 +330,8 @@ class AugmentedSparseLinearSolver:
             rhs,
             allow_pickle=False,
         )
+
+        (run_dir / "COMPLETE").touch(exist_ok=False)
 
         print(
             "[diagnostic-v3] pre-spsolve checkpoint saved: "
@@ -665,6 +684,7 @@ class AugmentedSparseLinearSolver:
         *,
         primal_size: int,
         equilibration_iterations: tuple[int, ...],
+        write_checkpoint: bool = True,
     ) -> Iterator[tuple[int, np.ndarray]]:
         """Yield solved vectors at requested progressive equilibration steps.
 
@@ -696,10 +716,11 @@ class AugmentedSparseLinearSolver:
                 MatrixRankWarning,
             )
 
-            AugmentedSparseLinearSolver._write_pre_spsolve_checkpoint(
-                matrix,
-                rhs,
-            )
+            if write_checkpoint:
+                AugmentedSparseLinearSolver._write_pre_spsolve_checkpoint(
+                    matrix,
+                    rhs,
+                )
 
             # Iteration 0 is a valid checkpoint: solve the original sparse KKT
             # system exactly as assembled, with no equilibration scaling.
@@ -870,6 +891,161 @@ class AugmentedSparseLinearSolver:
                     del candidate_solution
 
     @staticmethod
+    def _prepare_direct_reduction(matrix, rhs, primal_size):
+        """Check exact augmented structure and prepare a conservative reduction."""
+        solver = AugmentedSparseLinearSolver
+        n = int(primal_size)
+        m = int(matrix.shape[0]) - n
+        if m == 0:
+            return None, None, "no-constraints"
+        if n <= 0 or m < 0:
+            return None, None, "invalid-augmented-block-dimensions"
+
+        # Account for the constraint slices, canonicalization, support and
+        # exact transpose comparison. Never scan/densify the primal stiffness.
+        available = solver._available_physical_memory_bytes()
+        constraint_nnz = int(matrix.nnz) - int(matrix.indptr[n])
+        work_bytes = 64 * constraint_nnz + 128 * (n + m + 1)
+        if available is None or work_bytes > available:
+            return None, None, "constraint-analysis-memory-budget"
+
+        try:
+            lower_right = matrix[n:, n:].tocsr()
+            lower_right.sum_duplicates()
+            lower_right.eliminate_zeros()
+            if lower_right.nnz:
+                return None, None, "nonzero-multiplier-block"
+            del lower_right
+
+            constraints = matrix[n:, :n].tocsr()
+            support, reason = analyze_direct_constraint_support(constraints)
+            if support is None:
+                return None, None, reason
+
+            # LinearConstraintAugmenter constructs precisely the transpose of
+            # this block. Guard against externally supplied malformed systems.
+            upper = matrix[:n, n:].tocsr()
+            mismatch = upper != constraints.T
+            if mismatch.nnz:
+                return None, None, "constraint-transpose-mismatch"
+            del mismatch, upper, constraints
+            gc.collect()
+
+            factor, reason = factor_direct_constraint_support(
+                support, available_memory_bytes=solver._available_physical_memory_bytes()
+            )
+            if factor is None:
+                return None, None, reason
+
+            reduced, reason = build_direct_reduced_system(
+                matrix, rhs, primal_size=n, support=support, factor=factor,
+                available_memory_bytes=solver._available_physical_memory_bytes(),
+            )
+            if reduced is None:
+                return None, None, reason
+
+            return reduced, factor, "direct-elimination"
+        except MemoryError:
+            return None, None, "direct-reduction-preparation-memory-error"
+
+    @staticmethod
+    def _automatic_sparse_solve_many(
+        matrix,
+        rhs: np.ndarray,
+        *,
+        primal_size: int,
+        equilibration_iterations: tuple[int, ...],
+    ) -> Iterator[tuple[int, np.ndarray]]:
+        """Choose the algebraic path automatically and preserve sweep order.
+
+        If a reduced checkpoint fails, release the reduced data and resume
+        with the historical augmented solver at the failed iteration and all
+        later requested iterations. Previously yielded results are not repeated.
+        Residuals of finite solutions remain descriptive, not acceptance tests.
+        """
+        solver = AugmentedSparseLinearSolver
+        requested = tuple(sorted(set(int(v) for v in equilibration_iterations)))
+        if not requested or requested[0] < 0:
+            raise ValueError("equilibration_iterations must contain values >= 0")
+
+        # Keep the original augmented checkpoint, regardless of the path.
+        solver._write_pre_spsolve_checkpoint(matrix, rhs)
+        reduced, factor, reason = solver._prepare_direct_reduction(
+            matrix, rhs, primal_size
+        )
+        remaining = requested
+        if reduced is not None:
+            print(
+                "[algebraic-solver] method=direct-elimination "
+                f"constrained={reduced.constrained_columns.size} "
+                f"free={reduced.free_columns.size} "
+                f"condition_number_2={factor.condition_number_2:.12e}",
+                flush=True,
+            )
+            distribution_enabled = os.environ.get(
+                "CSF_CUF_MATRIX_VALUE_DISTRIBUTION", ""
+            ).strip().lower() in {"1", "true", "yes", "on"}
+
+            def reduced_backend(stiffness, load):
+                if distribution_enabled:
+                    solver._print_matrix_value_distribution(
+                        stiffness, label="equilibrated-reduced-matrix"
+                    )
+                return solver._memory_adaptive_direct_solve(stiffness, load)
+
+            runs = solve_direct_reduced_many(
+                matrix, rhs, reduced, factor,
+                equilibration_iterations=requested,
+                solve_linear=reduced_backend,
+                stop_on_failure=True,
+            )
+            previous = None
+            reason = "reduced-sweep-incomplete"
+            try:
+                for iterations, solution in runs:
+                    diagnostic = diagnose_direct_solution(matrix, rhs, solution, reduced)
+                    print(
+                        "[direct-reduction-diagnostic] "
+                        f"iterations={iterations} "
+                        f"free_equilibrium_residual_abs_inf={diagnostic.free_equilibrium_abs_inf:.12e} "
+                        f"constrained_equilibrium_residual_abs_inf={diagnostic.constrained_equilibrium_abs_inf:.12e} "
+                        f"constraint_residual_abs_inf={diagnostic.constraint_abs_inf:.12e} "
+                        f"free_equilibrium_backward_error={diagnostic.free_equilibrium_backward_error:.12e} "
+                        f"constrained_equilibrium_backward_error={diagnostic.constrained_equilibrium_backward_error:.12e} "
+                        f"constraint_backward_error={diagnostic.constraint_backward_error:.12e} "
+                        "residual_check=diagnostic_only",
+                        flush=True,
+                    )
+                    previous = iterations
+                    yield iterations, solution
+            except (DirectReductionFailure, FloatingPointError, MemoryError,
+                    np.linalg.LinAlgError, MatrixRankWarning) as exc:
+                reason = f"reduced-numerical-failure: {exc}"
+            finally:
+                runs.close()
+                del runs, reduced, factor
+                gc.collect()
+
+            remaining = tuple(
+                iteration for iteration in requested
+                if previous is None or iteration > previous
+            )
+            if not remaining:
+                return
+
+        print(
+            "[algebraic-solver] method=augmented "
+            f"reason={reason} requested_iterations="
+            + ",".join(str(iteration) for iteration in remaining),
+            flush=True,
+        )
+        yield from solver._direct_sparse_solve_many(
+            matrix, rhs, primal_size=primal_size,
+            equilibration_iterations=remaining,
+            write_checkpoint=False,
+        )
+
+    @staticmethod
     def _direct_sparse_solve(
         matrix,
         rhs: np.ndarray,
@@ -953,13 +1129,35 @@ class AugmentedSparseLinearSolver:
         # Therefore every stored coefficient contributes exactly one active
         # equation term M_ij * x_j.
         if matrix.nnz:
-            equation_terms = (
-                np.asarray(matrix.data, dtype=float)
-                * solution[np.asarray(matrix.indices, dtype=int)]
-            )
-            equation_term_scale = float(
-                np.std(equation_terms, ddof=0)
-            )
+            # Combine population moments of bounded chunks. This gives the
+            # same statistic (up to floating-point summation order), while
+            # avoiding temporary arrays with one entry per matrix coefficient.
+            count = 0
+            mean = 0.0
+            sum_squared_deviations = 0.0
+            for start in range(0, matrix.nnz, 1_000_000):
+                stop = min(start + 1_000_000, matrix.nnz)
+                terms = (
+                    np.asarray(matrix.data[start:stop], dtype=float)
+                    * solution[matrix.indices[start:stop]]
+                )
+                chunk_count = int(terms.size)
+                chunk_mean = float(np.mean(terms))
+                chunk_variance = float(np.var(terms, ddof=0))
+                if count == 0:
+                    mean = chunk_mean
+                    sum_squared_deviations = chunk_count * chunk_variance
+                    count = chunk_count
+                    continue
+                combined_count = count + chunk_count
+                delta = chunk_mean - mean
+                sum_squared_deviations += (
+                    chunk_count * chunk_variance
+                    + delta * delta * (count / combined_count) * chunk_count
+                )
+                mean += delta * (chunk_count / combined_count)
+                count = combined_count
+            equation_term_scale = float(np.sqrt(sum_squared_deviations / count))
         else:
             equation_term_scale = 0.0
 
@@ -1008,8 +1206,18 @@ class AugmentedSparseLinearSolver:
     @staticmethod
     def _original_kkt_infinity_norm(matrix) -> float:
         """Maximum absolute row sum of the original sparse KKT matrix."""
-        row_sums = np.asarray(abs(matrix).sum(axis=1)).ravel()
-        return float(np.max(row_sums)) if row_sums.size else 0.0
+        if not matrix.has_canonical_format:
+            matrix = matrix.copy()
+            matrix.sum_duplicates()
+        maximum = 0.0
+        for start, stop, first, last in _csr_row_ranges(matrix):
+            lengths = np.diff(matrix.indptr[start:stop + 1])
+            active = lengths > 0
+            if np.any(active):
+                offsets = matrix.indptr[start:stop][active] - first
+                row_sums = np.add.reduceat(np.abs(matrix.data[first:last]), offsets)
+                maximum = max(maximum, float(np.max(row_sums)))
+        return maximum
 
     @staticmethod
     def _block_residual_diagnostic(
@@ -1079,12 +1287,19 @@ class AugmentedSparseLinearSolver:
 
         self._print_structural_matrix_diagnostic(system)
 
-        solution = self._direct_sparse_solve(
-            matrix,
-            rhs,
-            primal_size=system.primal_size,
-            equilibration_iterations=self.equilibration_iterations,
+        runs = self._automatic_sparse_solve_many(
+            matrix, rhs, primal_size=system.primal_size,
+            equilibration_iterations=(self.equilibration_iterations,),
         )
+        try:
+            try:
+                _, solution = next(runs)
+            except StopIteration as exc:
+                raise RuntimeError(
+                    "augmented linear solve failed at the requested equilibration iteration"
+                ) from exc
+        finally:
+            runs.close()
 
         q, lagrange = system.split_solution(
             solution
@@ -1171,7 +1386,7 @@ class AugmentedSparseLinearSolver:
         previous_solution = None
         previous_iterations = None
         matrix_infinity_norm = self._original_kkt_infinity_norm(matrix)
-        for iterations, solution in self._direct_sparse_solve_many(
+        for iterations, solution in self._automatic_sparse_solve_many(
             matrix,
             rhs,
             primal_size=system.primal_size,
