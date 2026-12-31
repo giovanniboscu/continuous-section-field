@@ -1065,9 +1065,37 @@ class SectionalCoefficientProvider:
             for derivative in family[:2]
         ))
 
-        iterator = self._matrix_domain_inputs(
-            x=x, derivatives=derivatives
+        invariant = (
+            getattr(
+                self.basis,
+                "_compiled_transverse_factors_independent_of_x",
+                False,
+            )
+            and all(d in (None, "y", "z") for d in derivatives)
+            and getattr(
+                self._basis_matrix_at_points, "__func__", None
+            ) is SectionalCoefficientProvider._basis_matrix_at_points
         )
+
+        iterator = self._matrix_domain_inputs(
+            x=x,
+            derivatives=() if invariant else derivatives,
+        )
+
+        def complete_inputs(items):
+            for q, factors in items:
+                if invariant:
+                    factors = {
+                        d: self._basis_matrix_at_points(
+                            x=x,
+                            derivative=d,
+                            y_points=q.y_points,
+                            z_points=q.z_points,
+                        )
+                        for d in derivatives
+                    }
+
+                yield q, factors
 
         prepared = []
         snapshot = []
@@ -1079,7 +1107,7 @@ class SectionalCoefficientProvider:
                 q.z_points,
                 q.weights,
                 q.constitutive_matrices,
-                *(factors[d] for d in derivatives),
+                *(factors[d] for d in derivatives if not invariant),
             )))
 
             cost = 128 + sum(
@@ -1093,7 +1121,9 @@ class SectionalCoefficientProvider:
                 # Keep the original integration available without
                 # building an unbounded snapshot.
                 return (
-                    chain(prepared, ((q, factors),), iterator),
+                    complete_inputs(
+                        chain(prepared, ((q, factors),), iterator)
+                    ),
                     None,
                     0,
                 )
@@ -1128,7 +1158,7 @@ class SectionalCoefficientProvider:
 
             used += cost
 
-        return prepared, tuple(snapshot), used
+        return complete_inputs(prepared), tuple(snapshot), used
 
     def _compute_J_matrix_families(
         self,

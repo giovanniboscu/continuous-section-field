@@ -186,6 +186,14 @@ class NodalBasis(CUFBasis):
         return {"kind": "domain_y_z_power", "domain_vertices": le["domain_vertices"],
                 "coefficients": coeff}
 
+    @property
+    def _compiled_transverse_factors_independent_of_x(self):
+        """Guarantee invariance only for the original prismatic compiler."""
+        return (
+            getattr(self.compile_factors, "__func__", None)
+            is NodalBasis.compile_factors
+        )
+
     def compile_factors(self, keys):
         """Compile grouped transverse factors preserving catalogue order."""
         terms = tuple((*self._term(t), d) for t, d in keys)
