@@ -104,14 +104,54 @@ class NodalBasis(CUFBasis):
                 "coefficients": coeff}
 
     def compile_factors(self, keys):
-        # Only the prismatic transverse factors are constant in x.
-        # The core still integrates the constitutive law at every station.
+        """Compile grouped transverse factors preserving catalogue order."""
         terms = tuple((*self._term(t), d) for t, d in keys)
+
+        groups = {}
+
+        for position, (base, local, derivative) in enumerate(terms):
+            group = groups.setdefault(
+                id(base), (base, [], [])
+            )
+            group[1].append(position)
+            group[2].append((local, derivative))
+
+        plans = []
+
+        for base, positions, local_keys in groups.values():
+            local_keys = tuple(local_keys)
+            compiler = getattr(base, "compile_factors", None)
+
+            compiled = (
+                compiler(local_keys)
+                if callable(compiler)
+                and all(d in (None, "y", "z") for _, d in local_keys)
+                else None
+            )
+
+            plans.append((
+                base,
+                np.asarray(positions, dtype=np.intp),
+                local_keys,
+                compiled,
+            ))
 
         @lru_cache(maxsize=8192)
         def row(y, z):
-            return tuple(b.value(t, y, z) if d is None else b.derivative(t, d, y, z)
-                         for b, t, d in terms)
+            result = np.empty(len(terms), dtype=float)
+
+            for base, positions, local_keys, compiled in plans:
+                if compiled is not None:
+                    result[positions] = compiled(y, z, x=None)
+                else:
+                    result[positions] = [
+                        base.value(t, y, z)
+                        if d is None
+                        else base.derivative(t, d, y, z)
+                        for t, d in local_keys
+                    ]
+
+            return tuple(result.tolist())
 
         return lambda y, z, *, x: row(y, z)
 
