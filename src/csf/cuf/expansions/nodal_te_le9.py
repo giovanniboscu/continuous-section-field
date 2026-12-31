@@ -1,5 +1,7 @@
 """Static nodal TE and LE9 assignment for the prismatic"""
-from functools import lru_cache
+from collections import OrderedDict
+from threading import RLock
+import weakref
 
 import numpy as np
 
@@ -7,6 +9,87 @@ from csf.cuf.core.basis import CUFBasis, MaclaurinCUFBasis
 from csf.cuf.core.basis_plugins import (
     CUFBasisPlugin, get_cuf_basis_plugin, register_cuf_basis_plugin,
 )
+
+
+_FACTOR_CACHE_CREATION_LOCK = RLock()
+
+
+class _CompactFactorCache:
+    """Shared, byte-budgeted cache for compiled transverse factor rows."""
+
+    _ENTRY_OVERHEAD = 512
+
+    def __init__(self, budget_bytes=256 * 1024**2):
+        self._budget_bytes = budget_bytes
+        self._used_bytes = 0
+        self._entries = OrderedDict()
+        self._lock = RLock()
+        self._hits = 0
+        self._misses = 0
+
+    def _cost(self, values):
+        return values.nbytes + self._ENTRY_OVERHEAD
+
+    def get_or_compute(self, token, y, z, compute):
+        key = (token, y, z)
+
+        with self._lock:
+            cached = self._entries.get(key)
+
+            if cached is not None:
+                self._hits += 1
+                self._entries.move_to_end(key)
+                return cached
+
+            self._misses += 1
+
+        values = compute(y, z)
+        values.setflags(write=False)
+
+        cost = self._cost(values)
+
+        if cost > self._budget_bytes:
+            return values
+
+        with self._lock:
+            cached = self._entries.get(key)
+
+            if cached is not None:
+                self._entries.move_to_end(key)
+                return cached
+
+            while (
+                self._entries
+                and self._used_bytes + cost > self._budget_bytes
+            ):
+                _, removed = self._entries.popitem(last=False)
+                self._used_bytes -= self._cost(removed)
+
+            self._entries[key] = values
+            self._used_bytes += cost
+
+        return values
+
+    def discard_plan(self, token):
+        with self._lock:
+            keys = [
+                key for key in self._entries
+                if key[0] is token
+            ]
+
+            for key in keys:
+                removed = self._entries.pop(key)
+                self._used_bytes -= self._cost(removed)
+
+    def cache_info(self):
+        with self._lock:
+            return {
+                "entries": len(self._entries),
+                "hits": self._hits,
+                "misses": self._misses,
+                "estimated_bytes": self._used_bytes,
+                "budget_bytes": self._budget_bytes,
+            }
 
 
 class NodalBasis(CUFBasis):
@@ -136,7 +219,6 @@ class NodalBasis(CUFBasis):
                 compiled,
             ))
 
-        @lru_cache(maxsize=8192)
         def row(y, z):
             result = np.empty(len(terms), dtype=float)
 
@@ -151,9 +233,27 @@ class NodalBasis(CUFBasis):
                         for t, d in local_keys
                     ]
 
-            return tuple(result.tolist())
+            return result
 
-        return lambda y, z, *, x: row(y, z)
+        # Share the cache across live plans of this prismatic basis.
+        # The weak reference does not extend the cache lifetime.
+        with _FACTOR_CACHE_CREATION_LOCK:
+            reference = getattr(self, "_factor_cache_ref", None)
+            cache = reference() if reference is not None else None
+
+            if cache is None:
+                cache = _CompactFactorCache()
+                self._factor_cache_ref = weakref.ref(cache)
+
+        token = object()
+
+        def evaluate(y, z, *, x):
+            values = cache.get_or_compute(token, y, z, row)
+            return tuple(values.tolist())
+
+        weakref.finalize(evaluate, cache.discard_plan, token)
+
+        return evaluate
 
 
 def build(*, order, section_provider, continuous_section_field, options):
