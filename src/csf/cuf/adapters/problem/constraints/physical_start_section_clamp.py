@@ -17,6 +17,8 @@ GEOMETRIC SCOPE (unchanged from independent_z_faces.py): all CSF domains in
 
 from __future__ import annotations
 
+from math import isqrt
+
 import numpy as np
 from scipy.linalg import svdvals
 from scipy.sparse import csr_matrix
@@ -51,6 +53,21 @@ def _vertices(section, x, k):
     return V
 
 
+def _trace_probe_side_count(nside, domains, m):
+    """Select the largest sampling grid within the trace memory budget."""
+    if nside <= 0 or domains <= 0 or m <= 0:
+        return 0
+
+    budget = 256 * 1024**2
+    bytes_per_side_squared = 8 * domains * m
+
+    return min(
+        12,
+        nside,
+        isqrt(budget // bytes_per_side_squared),
+    )
+
+
 def _full_rank_trace_probe(basis, provider, x0, terms):
     """Check full column rank on a reduced sampling grid."""
     m = len(terms)
@@ -61,12 +78,18 @@ def _full_rank_trace_probe(basis, provider, x0, terms):
     nside = max(7, 2 * int(np.ceil(np.sqrt(basis.size))))
     original = np.linspace(-0.85, 0.85, nside)
 
+    domains = provider.number_of_domains(x0)
+
+    side_count = _trace_probe_side_count(nside, domains, m)
+
+    if side_count == 0:
+        return None
+
     indices = np.linspace(
-        0, nside - 1, min(12, nside), dtype=int
+        0, nside - 1, side_count, dtype=int
     )
 
     ab = original[indices]
-    domains = provider.number_of_domains(x0)
     nrows = domains * len(ab)**2
 
     if nrows < m or 8 * nrows * m > 256 * 1024**2:
