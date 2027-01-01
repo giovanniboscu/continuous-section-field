@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from typing import Iterable, Tuple
 
 import numpy as np
+from scipy.sparse import spmatrix, sparray
 
 from csf.cuf.core.basis import CUFBasis
 from csf.cuf.solver.assembly import GlobalDOFLayout
@@ -67,7 +68,7 @@ class LinearConstraintSystem:
     written directly in the full global DOF numbering.
     """
 
-    matrix: np.ndarray
+    matrix: np.ndarray | spmatrix | sparray
     rhs: np.ndarray
     constraints: Tuple[PointwiseDisplacementConstraint, ...]
 

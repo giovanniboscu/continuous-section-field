@@ -18,6 +18,8 @@ GEOMETRIC SCOPE (unchanged from independent_z_faces.py): all CSF domains in
 from __future__ import annotations
 
 import numpy as np
+from scipy.linalg import svdvals
+from scipy.sparse import csr_matrix
 
 from csf.cuf.problem.point_bc import LinearConstraintSystem
 
@@ -47,6 +49,111 @@ def _vertices(section, x, k):
     if area <= 1.0e-10:
         raise ValueError("Physical start clamp requires CCW nondegenerate Q4 domains")
     return V
+
+
+def _full_rank_trace_probe(basis, provider, x0, terms):
+    """Check full column rank on a reduced sampling grid."""
+    m = len(terms)
+
+    if m == 0:
+        return None
+
+    nside = max(7, 2 * int(np.ceil(np.sqrt(basis.size))))
+    original = np.linspace(-0.85, 0.85, nside)
+
+    indices = np.linspace(
+        0, nside - 1, min(12, nside), dtype=int
+    )
+
+    ab = original[indices]
+    domains = provider.number_of_domains(x0)
+    nrows = domains * len(ab)**2
+
+    if nrows < m or 8 * nrows * m > 256 * 1024**2:
+        return None
+
+    B = np.empty((nrows, m), dtype=float, order="F")
+
+    compiler = getattr(basis, "compile_factors", None)
+    compiled = (
+        compiler(tuple((tau, None) for tau in terms))
+        if callable(compiler)
+        else None
+    )
+
+    row = 0
+
+    for k in range(1, domains + 1):
+        V = _vertices(provider, x0, k)
+
+        for a in ab:
+            for b in ab:
+                y, z = _shape(a, b) @ V
+
+                if compiled is not None:
+                    B[row, :] = compiled(
+                        float(y), float(z), x=x0
+                    )
+                else:
+                    B[row, :] = [
+                        basis.value(tau, float(y), float(z), x=x0)
+                        for tau in terms
+                    ]
+
+                row += 1
+
+    if not np.all(np.isfinite(B)):
+        return None
+
+    norms = np.sqrt(np.einsum("ij,ij->j", B, B))
+
+    if np.any(norms <= 0) or not np.all(np.isfinite(norms)):
+        return None
+
+    B /= norms
+
+    S = svdvals(B, overwrite_a=True)
+
+    if not S.size or not np.all(np.isfinite(S)):
+        return None
+
+    tol = max(B.shape) * np.finfo(float).eps * S[0] * 10
+
+    safe_tol = max(
+        tol,
+        np.sqrt(np.finfo(float).eps) * S[0],
+    )
+
+    if S[-1] <= safe_tol:
+        return None
+
+    return float(S[0] / S[-1])
+
+
+def _direct_full_clamp(layout, m):
+    """Prescribe zero on each independent boundary amplitude."""
+    columns = np.asarray([
+        layout.index(node=0, tau=tau, component=c)
+        for tau in range(1, m + 1)
+        for c in range(3)
+    ], dtype=np.intp)
+
+    count = 3 * m
+
+    A = csr_matrix(
+        (
+            np.ones(count, dtype=float),
+            columns,
+            np.arange(count + 1, dtype=np.intp),
+        ),
+        shape=(count, layout.total_dofs),
+    )
+
+    return LinearConstraintSystem(
+        matrix=A,
+        rhs=np.zeros(count, dtype=float),
+        constraints=(None,) * count,
+    )
 
 
 class PhysicalStartSectionClamp:
@@ -86,6 +193,31 @@ class PhysicalStartSectionClamp:
         # SVD eliminates only dependent trace directions. This retains the
         # legacy physical-clamp formulation for L9 and other valid expansions.
         m = int(basis.size)
+
+        layout = assembled.dof_layout
+        terms = tuple(layout.active_terms(0))
+
+        if terms == tuple(range(1, m + 1)):
+            condition = _full_rank_trace_probe(
+                basis, self.section_provider, self.x0, terms
+            )
+
+            if condition is not None:
+                print(
+                    f"[physical-start-clamp] "
+                    f"method=direct-unit-constraints "
+                    f"rank={m}/{m} "
+                    f"condition_number_2={condition:.12e} "
+                    f"constraints={3 * m}",
+                    flush=True,
+                )
+                return _direct_full_clamp(layout, m)
+
+        print(
+            "[physical-start-clamp] method=svd-trace-constraints",
+            flush=True,
+        )
+
         nside = max(7, 2 * int(np.ceil(np.sqrt(m))))
         ab = np.linspace(-0.85, 0.85, nside)
         rows = []

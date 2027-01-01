@@ -955,7 +955,17 @@ def _perfect_bond_constraints(
         return base_constraints
 
     bond_matrix = np.vstack(bond_rows)
-    matrix = np.vstack((np.asarray(base_constraints.matrix, dtype=float), bond_matrix))
+    from scipy.sparse import issparse, vstack
+
+    if issparse(base_constraints.matrix):
+        matrix = vstack(
+            (base_constraints.matrix, bond_matrix),
+            format="csr",
+        )
+    else:
+        matrix = np.vstack(
+            (np.asarray(base_constraints.matrix, dtype=float), bond_matrix)
+        )
     rhs = np.concatenate((
         np.asarray(base_constraints.rhs, dtype=float),
         np.zeros(bond_matrix.shape[0], dtype=float),
@@ -1354,7 +1364,7 @@ def solve_case_runs(
         basis=basis,
         longitudinal_integrator=longitudinal_integrator,
     )
-    base_constraint_row_count = int(np.asarray(constraints.matrix).shape[0])
+    base_constraint_row_count = int(constraints.matrix.shape[0])
     constraints = _perfect_bond_constraints(
         base_constraints=constraints,
         assembled=assembled,
@@ -1362,7 +1372,7 @@ def solve_case_runs(
         interface_pairs=expansion_interface_pairs,
     )
     bond_constraint_row_count = (
-        int(np.asarray(constraints.matrix).shape[0]) - base_constraint_row_count
+        int(constraints.matrix.shape[0]) - base_constraint_row_count
     )
 
     if progress and expansion_interface_pairs:
