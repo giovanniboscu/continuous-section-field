@@ -955,7 +955,17 @@ def _perfect_bond_constraints(
         return base_constraints
 
     bond_matrix = np.vstack(bond_rows)
-    matrix = np.vstack((np.asarray(base_constraints.matrix, dtype=float), bond_matrix))
+    from scipy.sparse import issparse, vstack
+
+    if issparse(base_constraints.matrix):
+        matrix = vstack(
+            (base_constraints.matrix, bond_matrix),
+            format="csr",
+        )
+    else:
+        matrix = np.vstack(
+            (np.asarray(base_constraints.matrix, dtype=float), bond_matrix)
+        )
     rhs = np.concatenate((
         np.asarray(base_constraints.rhs, dtype=float),
         np.zeros(bond_matrix.shape[0], dtype=float),
@@ -1354,7 +1364,7 @@ def solve_case_runs(
         basis=basis,
         longitudinal_integrator=longitudinal_integrator,
     )
-    base_constraint_row_count = int(np.asarray(constraints.matrix).shape[0])
+    base_constraint_row_count = int(constraints.matrix.shape[0])
     constraints = _perfect_bond_constraints(
         base_constraints=constraints,
         assembled=assembled,
@@ -1362,7 +1372,7 @@ def solve_case_runs(
         interface_pairs=expansion_interface_pairs,
     )
     bond_constraint_row_count = (
-        int(np.asarray(constraints.matrix).shape[0]) - base_constraint_row_count
+        int(constraints.matrix.shape[0]) - base_constraint_row_count
     )
 
     if progress and expansion_interface_pairs:
@@ -1382,6 +1392,13 @@ def solve_case_runs(
         system=assembled,
         constraints=constraints,
     )
+
+    # The augmentation owns its sparse matrix and right-hand side. From here
+    # onward only the existing dof_layout is needed for field compilation.
+    # Release the original stiffness and dense constraint matrix before the
+    # algebraic solver estimates available memory.
+    del stiffness, assembled, constraints
+    gc.collect()
 
     equilibration = case.solver.equilibration
     iteration_values = equilibration.iteration_values
@@ -1452,7 +1469,7 @@ def solve_case_runs(
             # owns its primal coefficients, so later solves cannot mutate it.
             compiled_displacement = CompiledDisplacementField.from_solution_data(
                 mesh=mesh,
-                dof_layout=assembled.dof_layout,
+                dof_layout=dof_layout,
                 solved_dofs=algebraic.primal,
                 basis=basis,
                 section_provider=section_provider,
@@ -1501,7 +1518,7 @@ def solve_case_runs(
 
             solution = CSFCUFSolution(
                 mesh=mesh,
-                dof_layout=assembled.dof_layout,
+                dof_layout=dof_layout,
                 solved_dofs=algebraic.primal,
                 basis=basis,
                 constitutive_provider=constitutive_provider,
@@ -1526,9 +1543,9 @@ def solve_case_runs(
         if callable(close):
             close()
 
-        # Shared assembly/KKT data live across all sweep checkpoints and are
-        # released only after the sequence is exhausted or explicitly closed.
-        del constraints, augmented, assembled
+        # Keep the shared augmented system across all sweep checkpoints.
+        # Release it when the sequence is exhausted or explicitly closed.
+        del augmented
         gc.collect()
 
     if successful_runs == 0:

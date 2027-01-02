@@ -139,6 +139,10 @@ class SectionalCoefficientProvider:
         self._J_matrix_family_hits = 0
         self._J_matrix_family_misses = 0
         self._J_matrix_family_integrations = 0
+        self._block_matrix_snapshot = None
+        self._block_matrix_snapshot_bytes = 0
+        self._block_matrix_owned_keys = set()
+        self._J_matrix_family_cross_station_reuses = 0
 
         # Diagnostic v3: optional Gauss-order stability check for the actual
         # sectional J families used by the CUF core.  The diagnostic is purely
@@ -707,6 +711,10 @@ class SectionalCoefficientProvider:
         self._J_matrix_family_hits = 0
         self._J_matrix_family_misses = 0
         self._J_matrix_family_integrations = 0
+        self._block_matrix_snapshot = None
+        self._block_matrix_snapshot_bytes = 0
+        self._block_matrix_owned_keys = set()
+        self._J_matrix_family_cross_station_reuses = 0
 
     def cache_info(self) -> dict:
         """
@@ -728,6 +736,10 @@ class SectionalCoefficientProvider:
             "J_matrix_family_hits": self._J_matrix_family_hits,
             "J_matrix_family_misses": self._J_matrix_family_misses,
             "J_matrix_family_integrations": self._J_matrix_family_integrations,
+            "J_matrix_family_cross_station_reuses": (
+                self._J_matrix_family_cross_station_reuses
+            ),
+            "block_matrix_snapshot_bytes": self._block_matrix_snapshot_bytes,
         }
 
     def J_domain(
@@ -1019,11 +1031,141 @@ class SectionalCoefficientProvider:
 
         return values
 
+    _BLOCK_INPUT_SNAPSHOT_BUDGET = 256 * 1024**2
+
+    def _matrix_domain_inputs(self, *, x, derivatives):
+        for domain_id in range(
+            1, self.geometry.number_of_domains(x) + 1
+        ):
+            q = self.geometry.quadrature_data(
+                x=x,
+                domain_id=domain_id,
+                integrator=self.integrator,
+            )
+
+            factors = {
+                derivative: self._basis_matrix_at_points(
+                    x=x,
+                    derivative=derivative,
+                    y_points=q.y_points,
+                    z_points=q.z_points,
+                )
+                for derivative in derivatives
+            }
+
+            yield q, factors
+
+    def _prepare_block_matrix_inputs(self, *, x, families):
+        from itertools import chain
+        from types import SimpleNamespace
+
+        derivatives = tuple(dict.fromkeys(
+            derivative
+            for family in families
+            for derivative in family[:2]
+        ))
+
+        invariant = (
+            getattr(
+                self.basis,
+                "_compiled_transverse_factors_independent_of_x",
+                False,
+            )
+            and all(d in (None, "y", "z") for d in derivatives)
+            and getattr(
+                self._basis_matrix_at_points, "__func__", None
+            ) is SectionalCoefficientProvider._basis_matrix_at_points
+        )
+
+        iterator = self._matrix_domain_inputs(
+            x=x,
+            derivatives=() if invariant else derivatives,
+        )
+
+        def complete_inputs(items):
+            for q, factors in items:
+                if invariant:
+                    factors = {
+                        d: self._basis_matrix_at_points(
+                            x=x,
+                            derivative=d,
+                            y_points=q.y_points,
+                            z_points=q.z_points,
+                        )
+                        for d in derivatives
+                    }
+
+                yield q, factors
+
+        prepared = []
+        snapshot = []
+        used = 0
+
+        for q, factors in iterator:
+            arrays = tuple(map(np.asarray, (
+                q.y_points,
+                q.z_points,
+                q.weights,
+                q.constitutive_matrices,
+                *(factors[d] for d in derivatives if not invariant),
+            )))
+
+            cost = 128 + sum(
+                a.nbytes + 128 for a in arrays
+            )
+
+            if (
+                any(a.dtype.hasobject for a in arrays)
+                or used + cost > self._BLOCK_INPUT_SNAPSHOT_BUDGET
+            ):
+                # Keep the original integration available without
+                # building an unbounded snapshot.
+                return (
+                    complete_inputs(
+                        chain(prepared, ((q, factors),), iterator)
+                    ),
+                    None,
+                    0,
+                )
+
+            domain_snapshot = tuple(
+                (a.shape, a.dtype, a.tobytes(order="C"))
+                for a in arrays
+            )
+
+            frozen = tuple(
+                np.frombuffer(data, dtype=dtype).reshape(shape)
+                for shape, dtype, data in domain_snapshot
+            )
+
+            frozen_quadrature = SimpleNamespace(
+                y_points=frozen[0],
+                z_points=frozen[1],
+                weights=frozen[2],
+                constitutive_matrices=frozen[3],
+                material_weight=q.material_weight,
+            )
+
+            frozen_factors = dict(zip(
+                derivatives, frozen[4:]
+            ))
+
+            prepared.append((
+                frozen_quadrature, frozen_factors
+            ))
+
+            snapshot.append(domain_snapshot)
+
+            used += cost
+
+        return complete_inputs(prepared), tuple(snapshot), used
+
     def _compute_J_matrix_families(
         self,
         *,
         x: float,
         family_keys,
+        domain_inputs=None,
     ) -> None:
         """
         Compute complete M x M J families in matrix form.
@@ -1079,27 +1221,13 @@ class SectionalCoefficientProvider:
             else None
         )
 
-        domain_count = self.geometry.number_of_domains(x)
-
-        for domain_id in range(1, domain_count + 1):
-            quadrature = self.geometry.quadrature_data(
-                x=x,
-                domain_id=domain_id,
-                integrator=self.integrator,
+        if domain_inputs is None:
+            domain_inputs = self._matrix_domain_inputs(
+                x=x, derivatives=required_derivatives
             )
-            y_points = quadrature.y_points
-            z_points = quadrature.z_points
-            quadrature_weights = quadrature.weights
 
-            basis_by_derivative = {
-                derivative: self._basis_matrix_at_points(
-                    x=x,
-                    derivative=derivative,
-                    y_points=y_points,
-                    z_points=z_points,
-                )
-                for derivative in required_derivatives
-            }
+        for quadrature, basis_by_derivative in domain_inputs:
+            quadrature_weights = quadrature.weights
 
             # Zero-weight CSF polygons carry no structural material and are
             # excluded from the upstream basis space diagnostic.
@@ -1223,12 +1351,106 @@ class SectionalCoefficientProvider:
         )
 
     def J_matrices(self, x, families):
-        """Return ordered full sectional products for indexed nodal blocks."""
-        keys = tuple((float(x), *f) for f in families)
-        missing = [k for k in keys if k not in self._J_matrix_family_cache]
-        if missing:
-            self._compute_J_matrix_families(x=x, family_keys=missing)
-        return tuple(self._J_matrix_family_cache[k] for k in keys)
+        """Return full sectional matrices, reusing exact numerical inputs."""
+        x = float(x)
+        families = tuple(tuple(f) for f in families)
+        keys = tuple((x, *f) for f in families)
+
+        missing = tuple(dict.fromkeys(
+            k for k in keys
+            if k not in self._J_matrix_family_cache
+        ))
+
+        if not missing:
+            return tuple(
+                self._J_matrix_family_cache[k] for k in keys
+            )
+
+        # Preserve the historical path for special diagnostics,
+        # disabled caching and overridden integration methods.
+        if (
+            not self.cache_enabled
+            or self._basis_diagnostic_enabled
+            or type(self)._compute_J_matrix_families
+                is not SectionalCoefficientProvider._compute_J_matrix_families
+        ):
+            self._compute_J_matrix_families(
+                x=x, family_keys=missing
+            )
+
+            return tuple(
+                self._J_matrix_family_cache[k] for k in keys
+            )
+
+        previous = self._block_matrix_snapshot
+
+        prepared, snapshot, snapshot_bytes = (
+            self._prepare_block_matrix_inputs(
+                x=x, families=families
+            )
+        )
+
+        if (
+            previous is not None
+            and snapshot is not None
+            and families == previous[0]
+            and snapshot == previous[1]
+        ):
+            missing_set = set(missing)
+
+            totals = {
+                key: matrix
+                for key, matrix in zip(keys, previous[2])
+                if key in missing_set
+            }
+
+            # Keep Gauss-order diagnostics active at the actual x.
+            self._run_gauss_stability_diagnostic(
+                x=x,
+                family_keys=missing,
+                reference_totals=totals,
+            )
+
+            self._pair_family_views.pop(x, None)
+            self._J_matrix_family_cache.update(totals)
+
+            self._J_matrix_family_cross_station_reuses += 1
+
+            snapshot = previous[1]
+
+        else:
+            self._compute_J_matrix_families(
+                x=x,
+                family_keys=missing,
+                domain_inputs=prepared,
+            )
+
+        matrices = tuple(
+            self._J_matrix_family_cache[k] for k in keys
+        )
+
+        # Release only entries owned by previous block requests.
+        # Independent classic/pair cache entries remain available.
+        current_keys = set(keys)
+        previous_owned = self._block_matrix_owned_keys
+
+        for key in previous_owned - current_keys:
+            self._J_matrix_family_cache.pop(key, None)
+            self._pair_family_views.pop(key[0], None)
+
+        self._block_matrix_owned_keys = (
+            (previous_owned & current_keys) | set(missing)
+        )
+
+        self._block_matrix_snapshot = (
+            (families, snapshot, matrices)
+            if snapshot is not None
+            else None
+        )
+
+        self._block_matrix_snapshot_bytes = snapshot_bytes
+
+        return matrices
 
     def J_pair_batch(self, *, x, tau, s, families, signatures=None):
         """Read ordered J families for one pair, preserving scalar fallback.

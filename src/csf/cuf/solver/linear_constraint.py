@@ -102,10 +102,14 @@ class LinearConstraintAugmenter:
 
         K = K.tocsr()
 
-        A = np.asarray(
+        A = csr_matrix(
             constraints.matrix,
             dtype=float,
         )
+
+        if not A.has_canonical_format:
+            A = A.copy()
+            A.sum_duplicates()
 
         b = np.asarray(
             constraints.rhs,
@@ -125,7 +129,7 @@ class LinearConstraintAugmenter:
                 "constraint rhs size mismatch"
             )
 
-        if not np.all(np.isfinite(A)):
+        if not np.all(np.isfinite(A.data)):
             raise ValueError(
                 "constraint matrix contains non-finite values"
             )
@@ -135,7 +139,7 @@ class LinearConstraintAugmenter:
                 "constraint rhs contains non-finite values"
             )
 
-        A_sparse = csr_matrix(A)
+        A_sparse = A
         zero = csr_matrix((m, m), dtype=float)
 
         augmented = bmat(

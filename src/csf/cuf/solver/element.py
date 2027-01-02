@@ -437,6 +437,54 @@ class CUFElementMatrixBuilder:
 
         return kinematic_template, definitions
 
+    @staticmethod
+    def _group_reused_sectional_products(
+        sectional, families, longitudinal_data, product_keys
+    ):
+        """Combine consecutive longitudinal products sharing matrices."""
+        pending_matrices = None
+        pending_weights = None
+
+        for x, products, scale in longitudinal_data:
+            matrices = sectional.J_matrices(x, families)
+
+            weights = {
+                key: scale * products[key]
+                for key in product_keys
+            }
+
+            same_matrices = (
+                pending_matrices is not None
+                and len(pending_matrices) == len(matrices)
+                and all(
+                    a is b
+                    for a, b in zip(pending_matrices, matrices)
+                )
+            )
+
+            if same_matrices:
+                with np.errstate(over="ignore", invalid="ignore"):
+                    combined = {
+                        key: pending_weights[key] + weights[key]
+                        for key in product_keys
+                    }
+
+                if all(
+                    np.all(np.isfinite(value))
+                    for value in combined.values()
+                ):
+                    pending_weights = combined
+                    continue
+
+            if pending_matrices is not None:
+                yield pending_matrices, pending_weights
+
+            pending_matrices = matrices
+            pending_weights = weights
+
+        if pending_matrices is not None:
+            yield pending_matrices, pending_weights
+
     def nodal_blocks(self, element, terms):
         """Contract the same nucleus terms with node-specific rows and columns."""
         if len(terms) != element.local_size or any(not len(row) for row in terms):
@@ -463,37 +511,130 @@ class CUFElementMatrixBuilder:
                 pairs[a, b] = ((left, right) if isinstance(left, slice)
                                or isinstance(right, slice) else np.ix_(left, right))
         result = {(a,b): np.zeros((3*len(ids[a]), 3*len(ids[b]))) for a,b in pairs}
-        for x, products, scale in self._longitudinal_product_data(element):
-            matrices = sectional.J_matrices(x, families)
+        from csf.cuf.core.sectional import SectionalCoefficientProvider
+
+        def accumulate(matrices, products, scale=None):
             for (c,d), definitions in blocks:
                 for idx, key in definitions:
                     J = matrices[idx]
+
                     if J is None:
                         continue
-                    weights = scale * products[key]
+
+                    weights = (
+                        products[key] if scale is None
+                        else scale * products[key]
+                    )
+
                     for (a,b), selection in pairs.items():
                         result[a,b][c::3,d::3] += weights[a,b] * J[selection]
-        if (self.correctionMITC and self.verifyMITCAssembly
-                and element.index not in self._verified_mitc_elements):
-            # Audit the first local mode at every node, including mixed interfaces.
-            # Group by actual catalogue pair for the independent reconstruction.
+
+        can_group = (
+            getattr(sectional.J_matrices, "__func__", None)
+                is SectionalCoefficientProvider.J_matrices
+            and getattr(
+                getattr(sectional, "_compute_J_matrix_families", None),
+                "__func__",
+                None,
+            ) is SectionalCoefficientProvider._compute_J_matrix_families
+            and not (
+                self.correctionMITC and self.verifyMITCAssembly
+            )
+        )
+
+        audit_required = (
+            self.correctionMITC
+            and self.verifyMITCAssembly
+            and element.index not in self._verified_mitc_elements
+        )
+
+        audit_pairs = []
+        if audit_required:
             first = np.array([int(row[0]) for row in terms])
             for tau in np.unique(first).tolist():
                 for s in np.unique(first).tolist():
                     selection = np.ix_(first == tau, first == s)
                     definitions = {
                         (i, j): self.nucleus.K_block_structure(
-                            tau=tau, s=s, test_component=i, trial_component=j
-                        ) for i in range(3) for j in range(3)
+                            tau=tau, s=s,
+                            test_component=i, trial_component=j
+                        )
+                        for i in range(3) for j in range(3)
                     }
-                    assembled = {
-                        key: np.array([[result[a, b][key] for b in selection[1].ravel()]
-                                       for a in selection[0].ravel()])
-                        for key in definitions
-                    }
-                    self._verify_mitc_pair_assembly(
-                        element, tau, s, definitions, assembled, selection=selection
+                    audit_pairs.append(
+                        (tau, s, selection, definitions)
                     )
+
+        # Capture only the scalar coefficients needed by the independent
+        # assembly audit while the current sectional matrices are cached.
+        capture_audit = (
+            audit_required
+            and getattr(sectional, "cache_enabled", False)
+            and getattr(sectional.J_matrices, "__func__", None)
+                is SectionalCoefficientProvider.J_matrices
+            and getattr(sectional.J_batch, "__func__", None)
+                is SectionalCoefficientProvider.J_batch
+            and getattr(
+                self._verify_mitc_pair_assembly, "__func__", None
+            ) is CUFElementMatrixBuilder._verify_mitc_pair_assembly
+        )
+
+        sectional_samples = {} if capture_audit else None
+
+        if capture_audit:
+            audit_signatures = tuple(dict.fromkeys(
+                term.signature
+                for _, _, _, definitions in audit_pairs
+                for definition in definitions.values()
+                for term in definition
+            ))
+
+        longitudinal_data = self._longitudinal_product_data(element)
+
+        if can_group:
+            product_keys = tuple(dict.fromkeys(
+                key
+                for _, definitions in blocks
+                for _, key in definitions
+            ))
+
+            for matrices, weights in self._group_reused_sectional_products(
+                sectional, families, longitudinal_data, product_keys
+            ):
+                accumulate(matrices, weights)
+
+        else:
+            for x, products, scale in longitudinal_data:
+                matrices = sectional.J_matrices(x, families)
+                accumulate(matrices, products, scale)
+
+                if sectional_samples is not None:
+                    sectional_samples[float(x)] = dict(zip(
+                        audit_signatures,
+                        sectional.J_batch(
+                            x=x, signatures=audit_signatures
+                        )
+                    ))
+
+        if audit_required:
+            for tau, s, selection, definitions in audit_pairs:
+                assembled = {
+                    key: np.array([
+                        [result[a, b][key] for b in selection[1].ravel()]
+                        for a in selection[0].ravel()
+                    ])
+                    for key in definitions
+                }
+
+                audit_options = {}
+                if sectional_samples is not None:
+                    audit_options["sectional_samples"] = sectional_samples
+
+                self._verify_mitc_pair_assembly(
+                    element, tau, s, definitions, assembled,
+                    selection=selection, **audit_options
+                )
+
             self._verified_mitc_elements.add(element.index)
         return result
 
@@ -592,7 +733,10 @@ class CUFElementMatrixBuilder:
             element_index=element.index,
             blocks=tuple(blocks),
         )
-    def _verify_mitc_pair_assembly(self, element, tau, s, definitions, assembled, *, selection=None):
+    def _verify_mitc_pair_assembly(
+        self, element, tau, s, definitions, assembled, *,
+        selection=None, sectional_samples=None
+    ):
         """Independent Barlow reconstruction, compared against the cached J_batch path.
 
         Each call audits a CUF pair on all or selected node pairs, including
@@ -629,8 +773,18 @@ class CUFElementMatrixBuilder:
             assumed = {0: np.einsum('m,mi->i', weights, tying_0),
                        1: np.einsum('m,mi->i', weights, tying_1)}
             xg = element.map_to_physical(xi)
-            coeffs = dict(zip(signatures, self.nucleus.sectional_coefficients.J_batch(
-                x=xg, signatures=signatures)))
+            coeffs = (
+                sectional_samples.get(float(xg))
+                if sectional_samples is not None
+                else None
+            )
+            if coeffs is None:
+                coeffs = dict(zip(
+                    signatures,
+                    self.nucleus.sectional_coefficients.J_batch(
+                        x=xg, signatures=signatures
+                    )
+                ))
             scale = float(w) * element.jacobian
             for key, terms in definitions.items():
                 for term in terms:
